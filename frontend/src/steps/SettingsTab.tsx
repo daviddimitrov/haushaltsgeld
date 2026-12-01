@@ -166,9 +166,6 @@ function IncomeEditor({ lines, onChange }: { lines: IncomeLine[]; onChange: (lin
               ))}
             </select>
           </label>
-          <button type="button" className="icon-btn small" aria-label="entfernen" onClick={() => onChange(lines.filter((_, j) => j !== i))}>
-            <i className="bi bi-trash" />
-          </button>
           <label className="mini">
             <span>Betrag</span>
             <NumberInput label="Betrag" value={l.amount} onChange={(amount) => set(i, { amount })} />
@@ -181,6 +178,9 @@ function IncomeEditor({ lines, onChange }: { lines: IncomeLine[]; onChange: (lin
             <span>gültig bis</span>
             <input className="inline-input" type="month" value={l.valid_to ?? ""} onChange={(e) => set(i, { valid_to: e.target.value || undefined })} />
           </label>
+          <button type="button" className="icon-btn small" aria-label="entfernen" onClick={() => onChange(lines.filter((_, j) => j !== i))}>
+            <i className="bi bi-trash" />
+          </button>
         </div>
       ))}
       <p className="muted small">Leeres „ab“ heißt schon immer, leeres „bis“ unbefristet. Elterngeld z. B. mit ab und bis eintragen, den Lohn mit bis.</p>
@@ -203,15 +203,24 @@ function GoalsEditor({ items, onChange }: { items: Settings["goals"]; onChange: 
       {items.length === 0 && <div className="empty">Noch kein Sparziel.</div>}
       {items.map((item, i) => (
         <div className="edit-row goal-row" key={i}>
-          <input className="inline-input" aria-label="Wofür" placeholder="Wofür" value={item.name} onChange={(e) => set(i, { name: e.target.value })} />
-          <select className="inline-input" aria-label="Konto" value={item.account} onChange={(e) => set(i, { account: e.target.value })}>
-            {[...new Set([...GOAL_ACCOUNTS, item.account])].map((a) => (
-              <option key={a} value={a}>
-                {accountLabel(a)}
-              </option>
-            ))}
-          </select>
-          <NumberInput label="Preis" value={item.amount} onChange={(amount) => set(i, { amount })} />
+          <label className="mini">
+            <span>Wofür</span>
+            <input className="inline-input" placeholder="Wofür" value={item.name} onChange={(e) => set(i, { name: e.target.value })} />
+          </label>
+          <label className="mini">
+            <span>Konto</span>
+            <select className="inline-input" value={item.account} onChange={(e) => set(i, { account: e.target.value })}>
+              {[...new Set([...GOAL_ACCOUNTS, item.account])].map((a) => (
+                <option key={a} value={a}>
+                  {accountLabel(a)}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label className="mini">
+            <span>Preis</span>
+            <NumberInput label="Preis" value={item.amount} onChange={(amount) => set(i, { amount })} />
+          </label>
           <button
             type="button"
             className="icon-btn small"
@@ -236,13 +245,18 @@ function SonderpostenEditor({ items, onChange }: { items: Settings["sonderposten
     <div className="list">
       {items.map((item, i) => (
         <div className="edit-row two" key={i}>
-          <input
-            className="inline-input"
-            aria-label="Sonderposten"
-            value={item.name}
-            onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-          />
-          <NumberInput label="Betrag" value={item.amount} onChange={(amount) => onChange(items.map((x, j) => (j === i ? { ...x, amount } : x)))} />
+          <label className="mini">
+            <span>Sonderposten</span>
+            <input
+              className="inline-input"
+              value={item.name}
+              onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+            />
+          </label>
+          <label className="mini">
+            <span>Betrag</span>
+            <NumberInput label="Betrag" value={item.amount} onChange={(amount) => onChange(items.map((x, j) => (j === i ? { ...x, amount } : x)))} />
+          </label>
           <button
             type="button"
             className="icon-btn small"
