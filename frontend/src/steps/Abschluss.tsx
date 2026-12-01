@@ -190,6 +190,7 @@ function BudgetsEintragen({ api, month, view, reload, done }: StepProps) {
       </div>
       {r && !dirty && (
         <table className="kv">
+          <thead><tr><th>Budget</th><th>übrig</th></tr></thead>
           <tbody>
             <tr><td>LIFE übrig</td><td><Money value={r.life_rest} tone /></td></tr>
             <tr><td>FUN übrig</td><td><Money value={r.fun_rest} tone /></td></tr>
@@ -222,6 +223,7 @@ function Ueberweisen({ view, done }: StepProps) {
         <>
           <p>In quirion bzw. der Banking-App überweisen:</p>
           <table className="kv">
+            <thead><tr><th>Konto</th><th>Betrag</th></tr></thead>
             <tbody>
               {transfers.map(([acc, amount]) => (
                 <tr key={acc}><td>{accountLabel(acc)}</td><td><Money value={amount} /></td></tr>

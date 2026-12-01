@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { accessToken, handleRedirect, login, logout, userEmail } from "./auth";
 
-const config = { region: "eu-central-1", userPoolClientId: "client", authDomain: "auth.example" };
+const config = { region: "eu-central-1", userPoolClientId: "client", authDomain: "haushaltsgeld-1.auth.eu-central-1.amazoncognito.com" };
 
 class MemoryStorage {
   data = new Map<string, string>();
@@ -42,7 +42,7 @@ describe("auth", () => {
   it("starts PKCE login", async () => {
     await login(config);
     const target = new URL(assign.mock.calls[0][0]);
-    expect(target.host).toBe("auth.example");
+    expect(target.host).toBe("haushaltsgeld-1.auth.eu-central-1.amazoncognito.com");
     expect(target.searchParams.get("code_challenge_method")).toBe("S256");
     expect(target.searchParams.get("redirect_uri")).toBe("https://app.example/");
     expect(store.getItem("hh.pkce")).toBeTruthy();
@@ -93,10 +93,16 @@ describe("auth", () => {
     expect(userEmail()).toBeNull();
   });
 
+  it("rejects foreign login domains", async () => {
+    await expect(login({ ...config, authDomain: "evil.example" })).rejects.toThrow("Ungültige Login-Domain");
+    expect(() => logout({ ...config, authDomain: "x.auth.eu-central-1.amazoncognito.com.evil.io" })).toThrow();
+    expect(assign).not.toHaveBeenCalled();
+  });
+
   it("logs out", () => {
     store.setItem("hh.tokens", "{}");
     logout(config);
     expect(store.getItem("hh.tokens")).toBeNull();
-    expect(assign.mock.calls[0][0]).toContain("https://auth.example/logout?");
+    expect(assign.mock.calls[0][0]).toContain("https://haushaltsgeld-1.auth.eu-central-1.amazoncognito.com/logout?");
   });
 });

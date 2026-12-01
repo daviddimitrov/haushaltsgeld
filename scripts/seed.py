@@ -33,7 +33,10 @@ def main() -> None:
     parser.add_argument("seed", type=Path)
     parser.add_argument("--table", required=True)
     args = parser.parse_args()
-    seed = json.loads(args.seed.read_text(), parse_float=Decimal, parse_int=Decimal)
+    path = args.seed.resolve()
+    if path.suffix != ".json" or not path.is_file():
+        parser.error("seed muss eine vorhandene .json-Datei sein")
+    seed = json.loads(path.read_text(), parse_float=Decimal, parse_int=Decimal)
     table = boto3.resource("dynamodb").Table(args.table)
     with table.batch_writer() as batch:
         for item in items(seed):

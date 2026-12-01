@@ -83,16 +83,17 @@ export function ContractsEditor(props: {
           ))}
         </div>
       ))}
-      <label className="quick">
+      <div className="quick">
         <i className="bi bi-plus-lg" />
         <input
+          aria-label="Neuer Vertrag"
           placeholder="Neuer Vertrag"
           value={draft}
           enterKeyHint="done"
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
         />
-      </label>
+      </div>
     </div>
   );
 }

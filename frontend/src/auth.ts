@@ -46,10 +46,21 @@ function base64url(bytes: ArrayBuffer | Uint8Array): string {
   const arr = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
   let text = "";
   arr.forEach((b) => (text += String.fromCharCode(b)));
-  return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  return btoa(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=/g, "");
 }
 
 const redirectUri = () => `${window.location.origin}/`;
+
+const COGNITO_DOMAIN = /^[a-z0-9-]{1,63}\.auth\.[a-z]{2}-[a-z]+-\d\.amazoncognito\.com$/;
+
+/** Nur echte Cognito-Hosted-UI-Domains zulassen, egal was in config.json steht. */
+export function authUrl(config: AppConfig, path: "/oauth2/authorize" | "/oauth2/token" | "/logout"): URL {
+  if (!COGNITO_DOMAIN.test(config.authDomain)) throw new Error("Ungültige Login-Domain in config.json");
+  const url = new URL("https://amazoncognito.com");
+  url.hostname = config.authDomain;
+  url.pathname = path;
+  return url;
+}
 
 export async function login(config: AppConfig): Promise<void> {
   const verifier = base64url(crypto.getRandomValues(new Uint8Array(32)));
@@ -63,17 +74,21 @@ export async function login(config: AppConfig): Promise<void> {
     code_challenge_method: "S256",
     code_challenge: challenge,
   });
-  window.location.assign(`https://${config.authDomain}/oauth2/authorize?${params}`);
+  const url = authUrl(config, "/oauth2/authorize");
+  url.search = params.toString();
+  window.location.assign(url.href);
 }
 
 export function logout(config: AppConfig): void {
   writeTokens(null);
   const params = new URLSearchParams({ client_id: config.userPoolClientId, logout_uri: redirectUri() });
-  window.location.assign(`https://${config.authDomain}/logout?${params}`);
+  const url = authUrl(config, "/logout");
+  url.search = params.toString();
+  window.location.assign(url.href);
 }
 
 async function tokenRequest(config: AppConfig, body: Record<string, string>): Promise<Tokens> {
-  const res = await fetch(`https://${config.authDomain}/oauth2/token`, {
+  const res = await fetch(authUrl(config, "/oauth2/token"), {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: config.userPoolClientId, ...body }),
