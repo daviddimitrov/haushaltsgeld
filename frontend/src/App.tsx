@@ -5,6 +5,7 @@ import type { AppConfig } from "./auth";
 import { monthToClose } from "./format";
 import { Abschluss } from "./steps/Abschluss";
 import { CheckUpTab } from "./steps/CheckUpTab";
+import { ContractsTab } from "./steps/ContractsTab";
 import { DebtsTab } from "./steps/DebtsTab";
 import { HistoryTab } from "./steps/HistoryTab";
 import { OverviewTab } from "./steps/OverviewTab";
@@ -14,6 +15,7 @@ const VIEWS = [
   { key: "start", label: "Start", icon: "bi-house" },
   { key: "abschluss", label: "Abschluss", icon: "bi-check2-square" },
   { key: "checkup", label: "Check Up", icon: "bi-speedometer2" },
+  { key: "vertraege", label: "Verträge", icon: "bi-file-earmark-text" },
   { key: "historie", label: "Historie", icon: "bi-graph-up" },
   { key: "aussenstaende", label: "Außenstände", icon: "bi-people" },
 ] as const;
@@ -107,6 +109,7 @@ export function App({ api, config }: { api: Api; config: AppConfig }) {
           {view === "start" && <OverviewTab api={api} onGo={go} />}
           {view === "abschluss" && <Abschluss key={month} api={api} month={month} onMonth={setMonth} onProgress={setProgress} />}
           {view === "checkup" && <CheckUpTab api={api} />}
+          {view === "vertraege" && <ContractsTab api={api} />}
           {view === "historie" && <HistoryTab api={api} />}
           {view === "aussenstaende" && <DebtsTab api={api} />}
           {view === "einstellungen" && <SettingsTab api={api} config={config} />}
