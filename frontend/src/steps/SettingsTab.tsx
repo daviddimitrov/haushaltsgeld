@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 
-import { accountLabel, type Api, type Settings } from "../api";
+import { accountLabel, type Api, type IncomeLine, type Settings } from "../api";
 import { logout, userEmail, type AppConfig } from "../auth";
-import { eur, monthLabel, monthToClose, shiftMonth } from "../format";
+import { eur, monthLabel, monthToClose, parseAmount, shiftMonth } from "../format";
 import { AmountInput, PageHead, SectionHead, useAsync } from "../ui";
 
 const SPLIT_ACCOUNTS = ["hohe_kante", "urlaub", "quatschgeld", "etf"];
@@ -30,6 +30,10 @@ export function SettingsTab({ api, config }: { api: Api; config: AppConfig }) {
     setSaved(false);
     setSettings({ ...settings, ...patch });
   };
+  const thisMonth = shiftMonth(monthToClose(new Date()), 1);
+  const incomeNow = settings.income
+    .filter((l) => (!l.valid_from || l.valid_from <= thisMonth) && (!l.valid_to || thisMonth <= l.valid_to))
+    .reduce((sum, l) => sum + l.amount, 0);
   const rules = [...settings.split_rules].sort((a, b) => a.valid_from.localeCompare(b.valid_from));
   const current = rules.at(-1);
   // Neue Regel gilt ab dem nächsten Abschluss.
@@ -39,29 +43,17 @@ export function SettingsTab({ api, config }: { api: Api; config: AppConfig }) {
     <>
       <PageHead title="Einstellungen" />
 
-      <SectionHead extra={<span className="mono muted">{eur(settings.income.reduce((s, l) => s + l.amount, 0))}</span>}>Einkommen</SectionHead>
-      <div className="grid3">
-        {settings.income.map((line, i) => (
-          <AmountInput
-            key={`${line.person}-${line.kind}`}
-            label={`${line.person} · ${line.kind === "lohn" ? "Lohn" : "Kindergeld"}`}
-            value={line.amount}
-            onChange={(v) => update({ income: settings.income.map((l, j) => (j === i ? { ...l, amount: v ?? 0 } : l)) })}
-          />
-        ))}
-      </div>
+      <SectionHead extra={<span className="mono muted">jetzt {eur(incomeNow, true)}</span>}>Einkünfte</SectionHead>
+      <IncomeEditor lines={settings.income} onChange={(income) => update({ income })} />
 
-      <SectionHead>Hohe Kante & Sparziele</SectionHead>
+      <SectionHead>Hohe Kante</SectionHead>
       <div className="grid3">
         <AmountInput label="Monatslöhne als Notgroschen" value={settings.hohe_kante_months} onChange={(v) => update({ hohe_kante_months: v ?? 3 })} />
-        {settings.sonderposten.map((s, i) => (
-          <AmountInput
-            key={s.name}
-            label={`Sonderposten · ${s.name}`}
-            value={s.amount}
-            onChange={(v) => update({ sonderposten: settings.sonderposten.map((x, j) => (j === i ? { ...x, amount: v ?? 0 } : x)) })}
-          />
-        ))}
+      </div>
+      <SonderpostenEditor items={settings.sonderposten} onChange={(sonderposten) => update({ sonderposten })} />
+
+      <SectionHead>Sparziele</SectionHead>
+      <div className="grid3">
         {settings.goals.map((g, i) => (
           <AmountInput
             key={g.name}
@@ -154,5 +146,112 @@ function NewRule({ base, from, onAdd }: { base: Record<string, number>; from: st
         </button>
       </div>
     </>
+  );
+}
+
+const KINDS: [string, string][] = [
+  ["lohn", "Lohn"],
+  ["kindergeld", "Kindergeld"],
+  ["elterngeld", "Elterngeld"],
+  ["sonstiges", "Sonstiges"],
+];
+
+/** Einkünfte mit Gültigkeit: gilt von Monat (leer = schon immer) bis Monat (leer = unbefristet). */
+function IncomeEditor({ lines, onChange }: { lines: IncomeLine[]; onChange: (lines: IncomeLine[]) => void }) {
+  const set = (i: number, patch: Partial<IncomeLine>) => onChange(lines.map((l, j) => (j === i ? { ...l, ...patch } : l)));
+  return (
+    <div className="list">
+      {lines.map((l, i) => (
+        <div className="edit-row" key={i}>
+          <label className="mini">
+            <span>Wer</span>
+            <input className="inline-input" value={l.person} onChange={(e) => set(i, { person: e.target.value })} />
+          </label>
+          <label className="mini">
+            <span>Art</span>
+            <select className="inline-input" value={l.kind} onChange={(e) => set(i, { kind: e.target.value })}>
+              {KINDS.map(([k, label]) => (
+                <option key={k} value={k}>{label}</option>
+              ))}
+            </select>
+          </label>
+          <button type="button" className="icon-btn small" aria-label="entfernen" onClick={() => onChange(lines.filter((_, j) => j !== i))}>
+            <i className="bi bi-trash" />
+          </button>
+          <label className="mini">
+            <span>Betrag</span>
+            <NumberInput label="Betrag" value={l.amount} onChange={(amount) => set(i, { amount })} />
+          </label>
+          <label className="mini">
+            <span>gültig ab</span>
+            <input className="inline-input" type="month" value={l.valid_from ?? ""} onChange={(e) => set(i, { valid_from: e.target.value || undefined })} />
+          </label>
+          <label className="mini">
+            <span>gültig bis</span>
+            <input className="inline-input" type="month" value={l.valid_to ?? ""} onChange={(e) => set(i, { valid_to: e.target.value || undefined })} />
+          </label>
+        </div>
+      ))}
+      <p className="muted small">Leeres „ab“ heißt schon immer, leeres „bis“ unbefristet. Elterngeld z. B. mit ab und bis eintragen, den Lohn mit bis.</p>
+      <div className="actions start">
+        <button type="button" className="btn" onClick={() => onChange([...lines, { person: "", kind: "lohn", amount: 0, valid_from: shiftMonth(monthToClose(new Date()), 1) }])}>
+          <i className="bi bi-plus-lg" /> Einkunft
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SonderpostenEditor({ items, onChange }: { items: Settings["sonderposten"]; onChange: (items: Settings["sonderposten"]) => void }) {
+  return (
+    <div className="list">
+      {items.map((item, i) => (
+        <div className="edit-row two" key={i}>
+          <input
+            className="inline-input"
+            aria-label="Sonderposten"
+            value={item.name}
+            onChange={(e) => onChange(items.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+          />
+          <NumberInput label="Betrag" value={item.amount} onChange={(amount) => onChange(items.map((x, j) => (j === i ? { ...x, amount } : x)))} />
+          <button
+            type="button"
+            className="icon-btn small"
+            aria-label="entfernen"
+            onClick={() => window.confirm(`„${item.name}“ entfernen?`) && onChange(items.filter((_, j) => j !== i))}
+          >
+            <i className="bi bi-trash" />
+          </button>
+        </div>
+      ))}
+      <div className="actions start">
+        <button type="button" className="btn" onClick={() => onChange([...items, { name: "Neuer Sonderposten", amount: 0 }])}>
+          <i className="bi bi-plus-lg" /> Sonderposten
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function NumberInput({ label, value, onChange }: { label: string; value: number; onChange: (v: number) => void }) {
+  const [text, setText] = useState(String(value));
+  // Nach Löschen einer Zeile rückt eine andere an diese Stelle: Text dann vom neuen Wert übernehmen.
+  useEffect(() => {
+    if (parseAmount(text) !== value) setText(String(value));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [value]);
+  return (
+    <input
+      className="inline-input num"
+      aria-label={label}
+      inputMode="decimal"
+      value={text}
+      aria-invalid={parseAmount(text) === null}
+      onChange={(e) => {
+        setText(e.target.value);
+        const v = parseAmount(e.target.value);
+        if (v !== null) onChange(v);
+      }}
+    />
   );
 }

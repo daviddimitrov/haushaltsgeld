@@ -6,10 +6,12 @@ import { monthToClose } from "./format";
 import { Abschluss } from "./steps/Abschluss";
 import { CheckUpTab } from "./steps/CheckUpTab";
 import { HistoryTab } from "./steps/HistoryTab";
+import { OverviewTab } from "./steps/OverviewTab";
 import { SettingsTab } from "./steps/SettingsTab";
 import { Bar } from "./ui";
 
 const VIEWS = [
+  { key: "start", label: "Start", icon: "bi-house" },
   { key: "abschluss", label: "Abschluss", icon: "bi-check2-square" },
   { key: "checkup", label: "Check Up", icon: "bi-speedometer2" },
   { key: "historie", label: "Historie", icon: "bi-graph-up" },
@@ -18,7 +20,7 @@ const VIEWS = [
 type View = (typeof VIEWS)[number]["key"] | "einstellungen";
 
 export function App({ api, config }: { api: Api; config: AppConfig }) {
-  const [view, setView] = useState<View>("abschluss");
+  const [view, setView] = useState<View>("start");
   const [month, setMonth] = useState(() => monthToClose(new Date()));
   const [progress, setProgress] = useState<[number, number] | null>(null);
 
@@ -81,6 +83,7 @@ export function App({ api, config }: { api: Api; config: AppConfig }) {
         </header>
 
         <div className="content">
+          {view === "start" && <OverviewTab api={api} onGo={setView} />}
           {view === "abschluss" && <Abschluss key={month} api={api} month={month} onMonth={setMonth} onProgress={setProgress} />}
           {view === "checkup" && <CheckUpTab api={api} />}
           {view === "historie" && <HistoryTab api={api} />}

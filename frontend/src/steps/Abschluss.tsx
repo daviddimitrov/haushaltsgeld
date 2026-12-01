@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { accountLabel, type Api, type CloseView, type State } from "../api";
 import { eur, monthLabel, shiftMonth, signed } from "../format";
-import { AmountInput, Banner, Bar, Dot, Money, PageHead, useAsync } from "../ui";
+import { AmountInput, Banner, Bar, Money, PageHead, useAsync } from "../ui";
+import { Bullets, DeltaList, GoalBars, RestTiles } from "./Parts";
 import { ContractsEditor } from "./ContractsEditor";
 import { Documents } from "./Documents";
 
@@ -438,79 +439,33 @@ function DeltaLog(props: StepProps) {
 }
 
 // 9 ------------------------------------------------------------------------- //
-const DELTA_ACCOUNTS = ["etf", "quatschgeld", "urlaub", "hohe_kante", "elternzeit"];
-
 function MonthCheckUp({ view, done }: StepProps) {
   const r = view.result;
   if (!r || !view.budget) return <p>Erst die Ausgaben eintragen.</p>;
   const b = view.budget;
-  const deltas = view.delta?.deltas ?? {};
-  const hk = view.goals.find((g) => g.account === "hohe_kante");
-  const share = (rest: number, budget: number) => (budget ? `${Math.round((rest / budget) * 100)} %` : "–");
-  const rests: [string, number, number][] = [
-    ["LIFE", r.life_rest, b.life],
-    ["FUN", r.fun_rest, b.fun],
-    ["Total", r.bilanz, b.life + b.fun],
-  ];
+  const transfers = Object.entries(r.transfers);
   return (
     <>
-      <div className="checkup-grid">
-        <table className="kv">
-          <thead><tr><th>{monthLabel(view.month)}</th><th>Betrag</th><th /></tr></thead>
-          <tbody>
-            <tr><td>LIFE Budget</td><td>{eur(b.life, true)}</td><td /></tr>
-            <tr><td>FUN Budget</td><td>{eur(b.fun, true)}</td><td /></tr>
-            <tr className="total"><td>Total Budget</td><td>{eur(b.life + b.fun, true)}</td><td /></tr>
-            {DELTA_ACCOUNTS.filter((a) => deltas[a] !== undefined).map((a) => (
-              <tr key={a}>
-                <td>Δ {accountLabel(a)}</td>
-                <td>{signed(deltas[a])}</td>
-                <td><Dot ok={deltas[a] >= 0} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div>
-        <table className="kv">
-          <thead><tr><th>Rest</th><th>Betrag</th><th>Anteil</th><th /></tr></thead>
-          <tbody>
-            {rests.map(([name, rest, budget]) => (
-              <tr key={name} className={name === "Total" ? "total" : ""}>
-                <td>{name} Rest</td>
-                <td className={rest < 0 ? "neg" : ""}>{eur(rest, true)}</td>
-                <td>{share(rest, budget)}</td>
-                <td><Dot ok={rest >= 0} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <table className="kv">
-          <thead><tr><th>Sparziel</th><th>Haben</th><th>Fehlt</th><th /></tr></thead>
-          <tbody>
-            {view.goals.map((g) => (
-              <tr key={g.account}>
-                <td>{g.name}</td>
-                <td>{eur(g.haben, true)}</td>
-                <td>{g.missing > 0 ? eur(g.missing, true) : "voll"}</td>
-                <td><Dot ok={g.missing <= 0} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        </div>
-      </div>
-      <p>
-        {r.bilanz > 0
-          ? `Überschuss ${eur(r.bilanz, true)}, verteilt auf ${Object.entries(r.transfers).map(([a, v]) => `${accountLabel(a)} ${eur(v, true)}`).join(", ")}.`
-          : `${eur(Math.abs(r.bilanz), true)} über Budget, deshalb wird nichts überwiesen.`}{" "}
-        {view.planned_budget && `Ab ${monthLabel(view.planned_for)}: LIFE ${eur(view.planned_budget.life, true)}, FUN ${eur(view.planned_budget.fun, true)}.`}{" "}
-        {hk && hk.missing > 0 && `Der Hohen Kante fehlen noch ${eur(hk.missing, true)}.`}{" "}
-        {view.goals
-          .filter((g) => g.account !== "hohe_kante")
-          .map((g) => (g.missing > 0 ? `Bis ${g.name} noch ${eur(g.missing, true)}.` : `${g.name} ist zusammengespart.`))
-          .join(" ")}
-        {view.delta && ` Vermögen gesamt ${eur(view.delta.alles, true)} (${signed(view.delta.deltas.alles)}).`}
-      </p>
+      <RestTiles
+        lines={[
+          { name: "LIFE", rest: r.life_rest, budget: b.life, ok: r.life_rest >= 0 },
+          { name: "FUN", rest: r.fun_rest, budget: b.fun, ok: r.fun_rest >= 0 },
+          { name: "Total", rest: r.bilanz, budget: b.life + b.fun, ok: r.bilanz >= 0 },
+        ]}
+      />
+      {view.delta && <DeltaList deltas={view.delta.deltas} />}
+      <GoalBars goals={view.goals} />
+      <Bullets
+        items={[
+          r.bilanz > 0
+            ? `${eur(r.bilanz, true)} Überschuss → ${transfers.map(([a, v]) => `${accountLabel(a)} ${eur(v, true)}`).join(", ")}`
+            : `${eur(Math.abs(r.bilanz), true)} über Budget → nichts überwiesen`,
+          view.planned_budget &&
+            `Ab ${monthLabel(view.planned_for)}: LIFE ${eur(view.planned_budget.life, true)}, FUN ${eur(view.planned_budget.fun, true)}`,
+          ...view.goals.map((g) => (g.missing > 0 ? `${g.name}: noch ${eur(g.missing, true)}` : `${g.name}: voll`)),
+          view.delta && `Vermögen ${eur(view.delta.alles, true)} (${signed(view.delta.deltas.alles)})`,
+        ]}
+      />
       <DoneButton onDone={done} label="Abschluss fertig" />
     </>
   );

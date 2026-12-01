@@ -97,7 +97,10 @@ def previous_month(month: str) -> str:
 
 
 def close_view(state: dict[str, Any], month: str, today: date) -> dict[str, Any]:
-    settings = to_settings(state["settings"])
+    all_settings = to_settings(state["settings"])
+    settings = all_settings.for_month(month)
+    # Grenze und Fixkosten gelten für den Monat, dessen Budget geplant wird.
+    planning = all_settings.for_month(next_month(month))
     contracts = [to_contract(c) for c in state["contracts"]]
     budgets = [to_budget(b) for b in state["budgets"]]
     record = state["months"].get(month, {})
@@ -115,7 +118,7 @@ def close_view(state: dict[str, Any], month: str, today: date) -> dict[str, Any]
         )
 
     balances = balances_of(record)
-    limit = domain.budget_limit(settings, contracts)
+    limit = domain.budget_limit(planning, contracts)
     planned = domain.valid_for(budgets, next_month(month))
     history = {m: balances_of(r) for m, r in state["months"].items() if r.get("balances") and m <= month}
     rows = domain.delta_log(history)
@@ -141,8 +144,8 @@ def close_view(state: dict[str, Any], month: str, today: date) -> dict[str, Any]
             for g in domain.goals(settings, balances)
         ],
         "etf_transfer": domain.etf_transfer(settings, balances) if balances else None,
-        "income_total": settings.income_total,
-        "fixed_costs": domain.fixed_costs(contracts, settings.income_total),
+        "income_total": planning.income_total,
+        "fixed_costs": domain.fixed_costs(contracts, planning.income_total),
         "limit": limit,
         "planned_budget": _budget_json(planned),
         "planned_for": next_month(month),
@@ -158,18 +161,77 @@ def close_view(state: dict[str, Any], month: str, today: date) -> dict[str, Any]
     }
 
 
-def check_up_view(state: dict[str, Any], body: dict[str, Any], today: date) -> dict[str, Any]:
-    budgets = [to_budget(b) for b in state["budgets"]]
-    month = f"{today.year}-{today.month:02d}"
-    budget = domain.valid_for(budgets, month)
+def this_month(today: date) -> str:
+    return f"{today.year}-{today.month:02d}"
+
+
+def check_up_view(state: dict[str, Any], checkup: dict[str, Any]) -> dict[str, Any]:
+    """checkup: {date, life_rest, fun_rest}, gespeichert am Monat des Datums."""
+    day = date.fromisoformat(str(checkup["date"]))
+    month = this_month(day)
+    budget = domain.valid_for([to_budget(b) for b in state["budgets"]], month)
     if budget is None:
         raise HttpError(409, "no budget defined")
-    result = domain.check_up(budget, domain.d(body["life_rest"]), domain.d(body["fun_rest"]), today)
+    result = domain.check_up(budget, domain.d(checkup["life_rest"]), domain.d(checkup["fun_rest"]), day)
     return {
         "month": month,
+        "date": day.isoformat(),
         "days_left": result.days_left,
         "month_share_left": result.month_share_left,
         "lines": [line.__dict__ for line in result.lines],
+    }
+
+
+def overview_view(state: dict[str, Any], today: date) -> dict[str, Any]:
+    all_settings = to_settings(state["settings"])
+    contracts = [to_contract(c) for c in state["contracts"]]
+    budgets = [to_budget(b) for b in state["budgets"]]
+    current = this_month(today)
+    to_close = previous_month(current)
+    settings = all_settings.for_month(current)
+
+    closing = state["months"].get(to_close, {})
+    done = sum(1 for k, _ in STEPS if (closing.get("steps") or {}).get(k))
+    record = state["months"].get(current, {})
+    checkup = check_up_view(state, record["checkup"]) if record.get("checkup") else None
+
+    budget = domain.valid_for(budgets, current)
+    fixed = domain.fixed_costs(contracts, settings.income_total)
+    plus = domain.money(settings.income_total - fixed - (budget.total if budget else domain.ZERO))
+
+    history = {m: balances_of(r) for m, r in state["months"].items() if r.get("balances")}
+    rows = domain.delta_log(history)
+    latest = rows[-1] if rows else None
+    balances = latest.balances if latest else {}
+
+    debts = domain.debt_summary(
+        [(x["direction"], domain.d(x["amount"]), bool(x.get("settled"))) for x in state.get("debts", [])]
+    )
+
+    if done < len(STEPS):
+        action = {"kind": "close", "month": to_close, "done": done, "total": len(STEPS)}
+    elif today.day >= 12 and (checkup is None or date.fromisoformat(checkup["date"]).day < 10):
+        action = {"kind": "check_up", "month": current}
+    else:
+        action = {"kind": "none", "month": current}
+
+    return {
+        "today": today.isoformat(),
+        "action": action,
+        "income_total": settings.income_total,
+        "fixed_costs": fixed,
+        "budget": _budget_json(budget),
+        "plus_per_month": plus,
+        "wealth": None
+        if latest is None
+        else {"period": latest.period, "alles": latest.alles, "delta": latest.deltas.get("alles")},
+        "goals": [
+            {"account": g.account, "name": g.name, "soll": g.soll, "haben": g.haben, "missing": g.missing}
+            for g in domain.goals(settings, balances)
+        ],
+        "debts": {"owed_to_us": debts.owed_to_us, "we_owe": debts.we_owe, "net": debts.net},
+        "ending_soon": [{"id": c.id, "name": c.name, "ends": c.ends} for c in domain.ending_soon(contracts, today)],
+        "check_up": checkup,
     }
 
 
@@ -294,10 +356,47 @@ def get_close(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
 
 @route("POST", "/api/check-up")
 def post_check_up(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    """Zwischenstand berechnen und am laufenden Monat speichern."""
     body = parse_body(event)
     if "life_rest" not in body or "fun_rest" not in body:
         raise HttpError(400, "life_rest and fun_rest required")
-    return check_up_view(repo.state(), body, date.today())
+    today = date.today()
+    checkup = {"date": today.isoformat(), "life_rest": body["life_rest"], "fun_rest": body["fun_rest"]}
+    view = check_up_view(repo.state(), checkup)
+    month = this_month(today)
+    current = repo.get(f"MONTH#{month}") or {"month": month}
+    current["checkup"] = checkup
+    repo.put(f"MONTH#{month}", current)
+    return view
+
+
+@route("GET", "/api/overview")
+def get_overview(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    return overview_view(repo.state(), date.today())
+
+
+@route("PUT", "/api/debts/{id}")
+def put_debt(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    debt_id = params["id"]
+    if not ID_RE.match(debt_id):
+        raise HttpError(400, "invalid id")
+    body = parse_body(event) | {"id": debt_id}
+    if body.get("direction") not in (domain.OWED_TO_US, domain.WE_OWE):
+        raise HttpError(400, "direction must be owed_to_us or we_owe")
+    if not str(body.get("person", "")).strip():
+        raise HttpError(400, "person required")
+    if domain.d(body.get("amount", 0)) <= 0:
+        raise HttpError(400, "amount must be positive")
+    if body.get("date"):
+        date.fromisoformat(str(body["date"]))
+    repo.put(f"DEBT#{debt_id}", {k: v for k, v in body.items() if v is not None})
+    return body
+
+
+@route("DELETE", "/api/debts/{id}")
+def delete_debt(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    repo.delete(f"DEBT#{params['id']}")
+    return {"deleted": params["id"]}
 
 
 @route("GET", "/api/history")

@@ -1,20 +1,28 @@
-import { Fragment, useState } from "react";
+import { useEffect, useState } from "react";
 
 import type { Api, CheckUpView } from "../api";
 import { eur, monthLabel, percent } from "../format";
-import { AmountInput, Banner, Bar, Dot, PageHead, useAsync } from "../ui";
+import { AmountInput, PageHead, useAsync } from "../ui";
+import { Bullets, RestTiles } from "./Parts";
 
-/** Zwischenstand im laufenden Monat: müssen wir bremsen? */
+/** Zwischenstand im laufenden Monat: müssen wir bremsen? Wird gespeichert und auf der Übersicht gezeigt. */
 export function CheckUpTab({ api }: { api: Api }) {
   const [life, setLife] = useState<number | null>(null);
   const [fun, setFun] = useState<number | null>(null);
   const [view, setView] = useState<CheckUpView | null>(null);
   const { busy, error, run } = useAsync();
 
+  useEffect(() => {
+    void run(async () => setView((await api.overview()).check_up));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api]);
+
   return (
     <>
-      <PageHead title="Check Up" meta={view ? `${monthLabel(view.month)} · noch ${view.days_left} Tage` : undefined} />
-      <p className="muted">Restbeträge aus Finanzguru eintragen.</p>
+      <PageHead
+        title="Check Up"
+        meta={view ? `${monthLabel(view.month)} · noch ${view.days_left} Tage` : undefined}
+      />
       <div className="grid2">
         <AmountInput label="LIFE Rest" value={life} onChange={setLife} />
         <AmountInput label="FUN Rest" value={fun} onChange={setFun} />
@@ -28,47 +36,26 @@ export function CheckUpTab({ api }: { api: Api }) {
         >
           Auswerten
         </button>
+        {view && <span className="mono muted small">Stand {new Date(view.date).toLocaleDateString("de-DE")}</span>}
         {error && <span className="error small">{error}</span>}
       </div>
 
       {view && (
         <>
-          <table className="kv checkup-table">
-            <thead><tr><th /><th>Rest</th><th>Anteil</th><th /></tr></thead>
-            <tbody>
-              <tr>
-                <td>Tage Rest</td>
-                <td>{view.days_left}</td>
-                <td>{percent(view.month_share_left)}</td>
-                <td />
-              </tr>
-              {view.lines.map((l) => (
-                <Fragment key={l.name}>
-                  <tr className={l.name === "Total" ? "total" : ""}>
-                    <td>{l.name} Rest</td>
-                    <td className={l.rest < 0 ? "neg" : ""}>{eur(l.rest, true)}</td>
-                    <td>{percent(l.share_left)}</td>
-                    <td><Dot ok={l.on_track} /></td>
-                  </tr>
-                  <tr className="sub">
-                    <td>pro Tag</td>
-                    <td>{eur(l.per_day, true)}</td>
-                    <td colSpan={2}><Bar value={l.share_left} marker={view.month_share_left} over={!l.on_track} /></td>
-                  </tr>
-                </Fragment>
-              ))}
-            </tbody>
-          </table>
-          {view.lines[2].on_track ? (
-            <Banner icon="bi-check-circle">
-              Ihr liegt im Plan: {percent(view.lines[2].share_left)} vom Budget übrig bei {percent(view.month_share_left)} vom Monat.
-            </Banner>
-          ) : (
-            <Banner icon="bi-exclamation-triangle" warn>
-              Bremsen: {percent(view.lines[2].share_left)} vom Budget übrig, aber noch {percent(view.month_share_left)} vom Monat. Höchstens{" "}
-              {eur(view.lines[2].per_day, true)} pro Tag.
-            </Banner>
-          )}
+          <RestTiles
+            monthShare={view.month_share_left}
+            lines={view.lines.map((l) => ({ name: l.name, rest: l.rest, budget: l.budget, perDay: l.per_day, ok: l.on_track }))}
+          />
+          <Bullets
+            items={[
+              view.lines[2].on_track
+                ? `Im Plan: ${percent(view.lines[2].share_left)} vom Budget übrig, ${percent(view.month_share_left)} vom Monat`
+                : `Bremsen: ${percent(view.lines[2].share_left)} vom Budget übrig, aber ${percent(view.month_share_left)} vom Monat`,
+              `Bis Monatsende höchstens ${eur(view.lines[2].per_day, true)} pro Tag`,
+              ...view.lines.slice(0, 2).filter((l) => !l.on_track).map((l) => `${l.name} liegt hinter dem Plan`),
+              "Der Strich im Balken zeigt, wie viel vom Monat noch übrig ist",
+            ]}
+          />
         </>
       )}
     </>

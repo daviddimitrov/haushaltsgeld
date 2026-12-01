@@ -6,7 +6,7 @@ Reine Funktionen ohne AWS-Abhängigkeiten. Beträge sind Decimal in Euro.
 from __future__ import annotations
 
 import calendar
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date
 from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
 
@@ -35,8 +35,15 @@ def d(value: object) -> Decimal:
 @dataclass(frozen=True)
 class IncomeLine:
     person: str
-    kind: str  # "lohn" | "kindergeld" | ...
+    kind: str  # "lohn" | "kindergeld" | "elterngeld" | "sonstiges"
     amount: Decimal
+    valid_from: str | None = None  # "YYYY-MM", None = schon immer
+    valid_to: str | None = None  # "YYYY-MM" einschließlich, None = unbefristet
+
+    def valid_in(self, month: str) -> bool:
+        return (self.valid_from is None or self.valid_from <= month) and (
+            self.valid_to is None or month <= self.valid_to
+        )
 
 
 @dataclass(frozen=True)
@@ -79,6 +86,10 @@ class Settings:
     sonderposten: tuple[tuple[str, Decimal], ...] = ()
     split_rules: tuple[SplitRule, ...] = ()
     goals: tuple[tuple[str, str, Decimal], ...] = ()  # (account, name, amount)
+
+    def for_month(self, month: str) -> Settings:
+        """Nur die Einkünfte, die in diesem Monat gelten."""
+        return replace(self, income=tuple(i for i in self.income if i.valid_in(month)))
 
     @property
     def income_total(self) -> Decimal:
@@ -328,3 +339,30 @@ def averages(spent: dict[str, tuple[Decimal, Decimal]], year: str) -> tuple[Deci
         return ZERO, ZERO
     n = Decimal(len(rows))
     return money(sum((r[0] for r in rows), ZERO) / n), money(sum((r[1] for r in rows), ZERO) / n)
+
+
+# --------------------------------------------------------------------------- #
+# Außenstände
+# --------------------------------------------------------------------------- #
+
+OWED_TO_US = "owed_to_us"
+WE_OWE = "we_owe"
+
+
+@dataclass(frozen=True)
+class DebtSummary:
+    owed_to_us: Decimal
+    we_owe: Decimal
+
+    @property
+    def net(self) -> Decimal:
+        return money(self.owed_to_us - self.we_owe)
+
+
+def debt_summary(debts: list[tuple[str, Decimal, bool]]) -> DebtSummary:
+    """debts: (Richtung, Betrag, beglichen)."""
+    open_ = [(direction, amount) for direction, amount, settled in debts if not settled]
+    return DebtSummary(
+        owed_to_us=money(sum((a for d, a in open_ if d == OWED_TO_US), ZERO)),
+        we_owe=money(sum((a for d, a in open_ if d == WE_OWE), ZERO)),
+    )

@@ -11,8 +11,48 @@ export interface Contract {
   kind: "fix" | "saving";
 }
 
+export interface IncomeLine {
+  person: string;
+  kind: string;
+  amount: number;
+  valid_from?: string;
+  valid_to?: string;
+}
+
+export interface Debt {
+  id: string;
+  person: string;
+  reason?: string;
+  amount: number;
+  direction: "owed_to_us" | "we_owe";
+  date?: string;
+  settled?: boolean;
+}
+
+export interface Goal {
+  account: string;
+  name: string;
+  soll: number;
+  haben: number;
+  missing: number;
+}
+
+export interface Overview {
+  today: string;
+  action: { kind: "close" | "check_up" | "none"; month: string; done?: number; total?: number };
+  income_total: number;
+  fixed_costs: number;
+  budget: Budget | null;
+  plus_per_month: number;
+  wealth: { period: string; alles: number; delta?: number } | null;
+  goals: Goal[];
+  debts: { owed_to_us: number; we_owe: number; net: number };
+  ending_soon: { id: string; name: string; ends: string }[];
+  check_up: CheckUpView | null;
+}
+
 export interface Settings {
-  income: { person: string; kind: string; amount: number }[];
+  income: IncomeLine[];
   hohe_kante_months: number;
   sonderposten: { name: string; amount: number }[];
   split_rules: { valid_from: string; shares: Record<string, number> }[];
@@ -41,6 +81,7 @@ export interface State {
   contracts: Contract[];
   budgets: Budget[];
   months: Record<string, MonthRecord>;
+  debts: Debt[];
 }
 
 export interface CloseView {
@@ -51,7 +92,7 @@ export interface CloseView {
   result: { life_rest: number; fun_rest: number; bilanz: number; transfers: Record<string, number> } | null;
   balances: Record<string, number>;
   previous_balances: Record<string, number>;
-  goals: { account: string; name: string; soll: number; haben: number; missing: number }[];
+  goals: Goal[];
   etf_transfer: number | null;
   income_total: number;
   fixed_costs: number;
@@ -65,6 +106,7 @@ export interface CloseView {
 
 export interface CheckUpView {
   month: string;
+  date: string;
   days_left: number;
   month_share_left: number;
   lines: { name: string; budget: number; rest: number; per_day: number; share_left: number; on_track: boolean }[];
@@ -126,6 +168,9 @@ export class Api {
   saveSettings = (s: Settings) => this.request<Settings>("PUT", "/settings", s);
   checkUp = (life_rest: number, fun_rest: number) => this.request<CheckUpView>("POST", "/check-up", { life_rest, fun_rest });
   documents = () => this.request<DocumentItem[]>("GET", "/documents");
+  overview = () => this.request<Overview>("GET", "/overview");
+  saveDebt = (d: Debt) => this.request<Debt>("PUT", `/debts/${d.id}`, d);
+  deleteDebt = (id: string) => this.request<unknown>("DELETE", `/debts/${id}`);
 
   async upload(month: string, file: File): Promise<void> {
     const { upload_url } = await this.request<{ upload_url: string }>("POST", "/documents", {

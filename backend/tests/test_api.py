@@ -180,3 +180,68 @@ def test_month_helpers():
     assert api.next_month("2026-12") == "2027-01"
     assert api.previous_month("2027-01") == "2026-12"
     assert api.previous_month("2026-11") == "2026-10"
+
+
+def test_debts_crud_and_validation(repo):
+    assert (
+        call(repo, "PUT", "/api/debts/a", {"person": "X", "reason": "Uni", "amount": 200, "direction": "owed_to_us"})[0]
+        == 200
+    )
+    assert (
+        call(repo, "PUT", "/api/debts/b", {"person": "Y", "amount": 50, "direction": "we_owe", "settled": True})[0]
+        == 200
+    )
+    assert call(repo, "PUT", "/api/debts/c", {"person": "Z", "amount": 5, "direction": "sideways"})[0] == 400
+    assert call(repo, "PUT", "/api/debts/c", {"person": "", "amount": 5, "direction": "we_owe"})[0] == 400
+    assert call(repo, "PUT", "/api/debts/c", {"person": "Z", "amount": 0, "direction": "we_owe"})[0] == 400
+    assert call(repo, "PUT", "/api/debts/Bad", {"person": "Z", "amount": 1, "direction": "we_owe"})[0] == 400
+    _, state = call(repo, "GET", "/api/state")
+    assert [d["id"] for d in state["debts"]] == ["a", "b"]
+    assert call(repo, "DELETE", "/api/debts/b")[0] == 200
+    assert [d["id"] for d in call(repo, "GET", "/api/state")[1]["debts"]] == ["a"]
+
+
+def test_overview_and_saved_check_up(repo, monkeypatch):
+    seed(repo)
+
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 15)
+
+    monkeypatch.setattr(api, "date", FixedDate)
+    call(repo, "PUT", "/api/months/2026-11", {"balances": {"hohe_kante": 14000, "etf": 1000}})
+    call(repo, "PUT", "/api/debts/a", {"person": "X", "amount": 200, "direction": "owed_to_us"})
+    _, ov = call(repo, "GET", "/api/overview")
+    assert ov["action"] == {"kind": "close", "month": "2026-11", "done": 0, "total": 9}
+    assert ov["plus_per_month"] == 300  # 5000 - 2000 - 2700
+    assert ov["wealth"]["alles"] == 15000
+    assert ov["debts"]["owed_to_us"] == 200
+    assert ov["check_up"] is None
+
+    steps = {k: True for k, _ in api.STEPS}
+    call(repo, "PUT", "/api/months/2026-11", {"steps": steps})
+    assert call(repo, "GET", "/api/overview")[1]["action"]["kind"] == "check_up"
+
+    status, view = call(repo, "POST", "/api/check-up", {"life_rest": 800, "fun_rest": 600})
+    assert status == 200
+    assert view["date"] == "2026-12-15"
+    _, ov = call(repo, "GET", "/api/overview")
+    assert ov["check_up"]["days_left"] == 17
+    assert ov["action"]["kind"] == "none"
+
+
+def test_close_view_uses_income_of_planned_month(repo):
+    seed(repo)
+    _, state = call(repo, "GET", "/api/state")
+    settings = state["settings"]
+    settings["income"] = [
+        {"person": "A", "kind": "lohn", "amount": 3000, "valid_to": "2026-11"},
+        {"person": "A", "kind": "elterngeld", "amount": 1000, "valid_from": "2026-12"},
+        {"person": "B", "kind": "lohn", "amount": 2000},
+    ]
+    call(repo, "PUT", "/api/settings", settings)
+    _, view = call(repo, "GET", "/api/months/2026-11/close")
+    assert view["income_total"] == 3000
+    assert view["limit"] == 1000
+    assert view["goals"][0]["soll"] == 15000  # Löhne im November: 5000 x 3

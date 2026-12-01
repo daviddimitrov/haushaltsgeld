@@ -162,3 +162,24 @@ def test_averages():
     spent = {"2026-01": (D("100"), D("50")), "2026-02": (D("200"), D("150")), "2025-12": (D("999"), D("999"))}
     assert dm.averages(spent, "2026") == (D("150.00"), D("100.00"))
     assert dm.averages(spent, "2024") == (0, 0)
+
+
+def test_income_validity_per_month():
+    s = settings(
+        income=(
+            dm.IncomeLine("A", "lohn", D("3000"), None, "2027-03"),
+            dm.IncomeLine("A", "elterngeld", D("1800"), "2027-04", "2028-03"),
+            dm.IncomeLine("B", "lohn", D("2000")),
+        )
+    )
+    assert s.for_month("2027-03").income_total == D("5000")
+    assert s.for_month("2027-04").income_total == D("3800")
+    assert s.for_month("2027-04").wages == D("2000")
+    assert s.for_month("2028-04").income_total == D("2000")
+
+
+def test_debt_summary_both_directions():
+    summary = dm.debt_summary(
+        [(dm.OWED_TO_US, D("200"), False), (dm.WE_OWE, D("50"), False), (dm.OWED_TO_US, D("999"), True)]
+    )
+    assert (summary.owed_to_us, summary.we_owe, summary.net) == (D("200.00"), D("50.00"), D("150.00"))

@@ -42,7 +42,7 @@ class Repo:
         self.table.delete_item(Key={"pk": HOUSEHOLD, "sk": sk})
 
     def state(self) -> dict[str, Any]:
-        state: dict[str, Any] = {"settings": {}, "contracts": [], "budgets": [], "months": {}}
+        state: dict[str, Any] = {"settings": {}, "contracts": [], "budgets": [], "months": {}, "debts": []}
         for item in self.all_items():
             sk = item["sk"]
             data = strip_keys(item)
@@ -54,8 +54,11 @@ class Repo:
                 state["budgets"].append(data)
             elif sk.startswith("MONTH#"):
                 state["months"][data["month"]] = data
+            elif sk.startswith("DEBT#"):
+                state["debts"].append(data)
         state["contracts"].sort(key=lambda c: (c.get("kind", "fix"), c["name"].lower()))
         state["budgets"].sort(key=lambda b: b["valid_from"])
+        state["debts"].sort(key=lambda x: (bool(x.get("settled")), x.get("date", "")), reverse=False)
         return state
 
 
@@ -68,7 +71,12 @@ def strip_keys(item: dict[str, Any]) -> dict[str, Any]:
 
 def to_settings(raw: dict[str, Any]) -> domain.Settings:
     return domain.Settings(
-        income=tuple(domain.IncomeLine(i["person"], i["kind"], domain.d(i["amount"])) for i in raw.get("income", [])),
+        income=tuple(
+            domain.IncomeLine(
+                i["person"], i["kind"], domain.d(i["amount"]), i.get("valid_from") or None, i.get("valid_to") or None
+            )
+            for i in raw.get("income", [])
+        ),
         hohe_kante_months=int(raw.get("hohe_kante_months", 3)),
         sonderposten=tuple((s["name"], domain.d(s["amount"])) for s in raw.get("sonderposten", [])),
         split_rules=tuple(

@@ -44,6 +44,9 @@ describe("Api", () => {
     await api.state();
     await api.history();
     await api.documents();
+    await api.overview();
+    await api.saveDebt({ id: "d", person: "X", amount: 1, direction: "we_owe" });
+    await api.deleteDebt("d");
     const calls = fetch.mock.calls as unknown as [string, { method: string; body?: string }][];
     expect(calls.map(([url, init]) => `${init.method} ${url}`)).toEqual([
       "PUT /api/months/2026-11",
@@ -55,6 +58,9 @@ describe("Api", () => {
       "GET /api/state",
       "GET /api/history",
       "GET /api/documents",
+      "GET /api/overview",
+      "PUT /api/debts/d",
+      "DELETE /api/debts/d",
     ]);
     expect(JSON.parse(calls[1][1].body ?? "")).toEqual({ life: 1, fun: 2 });
   });
