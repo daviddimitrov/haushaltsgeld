@@ -234,6 +234,7 @@ export class Api {
   checkUp = (life_rest: number, fun_rest: number) => this.request<CheckUpView>("POST", "/check-up", { life_rest, fun_rest });
   documents = () => this.request<DocumentItem[]>("GET", "/documents");
   stats = () => this.request<StatsView>("GET", "/stats");
+  years = () => this.request<string[]>("GET", "/years");
   year = (year: number) => this.request<YearView>("GET", `/year/${year}`);
   overview = () => this.request<Overview>("GET", "/overview");
   saveDebt = (d: Debt) => this.request<Debt>("PUT", `/debts/${d.id}`, d);

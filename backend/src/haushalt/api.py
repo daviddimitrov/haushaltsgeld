@@ -303,7 +303,19 @@ def _longest_streak(flags: list[bool]) -> int:
     return best
 
 
+def _closed(state: dict[str, Any], month: str) -> bool:
+    steps = state["months"].get(month, {}).get("steps") or {}
+    return all(steps.get(k) for k, _ in STEPS)
+
+
+def review_years(state: dict[str, Any]) -> list[str]:
+    """Jahre mit abgeschlossenem Dezember, neueste zuerst."""
+    return sorted({m[:4] for m in state["months"] if m.endswith("-12") and _closed(state, m)}, reverse=True)
+
+
 def year_view(state: dict[str, Any], year: str, today: date) -> dict[str, Any]:
+    if not _closed(state, f"{year}-12"):
+        raise HttpError(404, "Jahresrückblick gibt es erst nach dem Dezember-Abschluss")
     results = [r for r in _month_results(state) if r["month"].startswith(year)]
     history = {m: balances_of(r) for m, r in state["months"].items() if r.get("balances")}
     rows = domain.delta_log(history)
@@ -558,6 +570,11 @@ def get_year(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
     if not re.fullmatch(r"\d{4}", params["year"]):
         raise HttpError(400, "year must be YYYY")
     return year_view(repo.state(), params["year"], date.today())
+
+
+@route("GET", "/api/years")
+def get_years(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    return review_years(repo.state())
 
 
 @route("GET", "/api/stats")

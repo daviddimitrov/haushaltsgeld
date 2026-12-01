@@ -5,33 +5,50 @@ import { eur, monthLabel, signed } from "../format";
 import { yearBars } from "../charts";
 import { PageHead, ShareImageButton, useAsync } from "../ui";
 
-const FIRST_YEAR = 2023;
-
 export function YearTab({ api }: { api: Api }) {
-  const thisYear = new Date().getFullYear();
-  const [year, setYear] = useState(thisYear);
+  const [years, setYears] = useState<number[] | null>(null);
+  const [year, setYear] = useState<number | null>(null);
   const [view, setView] = useState<YearView | null>(null);
   const { error, run } = useAsync();
   const captureRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    void run(async () => {
+      const list = (await api.years()).map(Number);
+      setYears(list);
+      setYear(list[0] ?? null);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [api]);
+
+  useEffect(() => {
+    if (year === null) return;
     setView(null);
     void run(async () => setView(await api.year(year)));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api, year]);
 
-  const years = Array.from({ length: thisYear - FIRST_YEAR + 1 }, (_, i) => thisYear - i);
+  if (years !== null && years.length === 0) {
+    return (
+      <>
+        <PageHead title="Jahresrückblick" />
+        <p className="muted">Den Jahresrückblick gibt es nach dem Dezember-Abschluss.</p>
+      </>
+    );
+  }
 
   return (
     <>
       <PageHead title="Jahresrückblick" />
-      <div className="seg seg-small">
-        {years.map((y) => (
-          <button key={y} type="button" className={y === year ? "active" : ""} onClick={() => setYear(y)}>
-            {y}
-          </button>
-        ))}
-      </div>
+      {years && years.length > 1 && (
+        <div className="seg seg-small">
+          {years.map((y) => (
+            <button key={y} type="button" className={y === year ? "active" : ""} onClick={() => setYear(y)}>
+              {y}
+            </button>
+          ))}
+        </div>
+      )}
       {!view ? (
         <p className={error ? "error" : "loading"}>{error ?? "Lade …"}</p>
       ) : (
@@ -56,7 +73,6 @@ function YearCard({ view, captureRef }: { view: YearView; captureRef: React.RefO
       <div className="wrapped-head">
         <span className="eyebrow">Jahresrückblick</span>
         <span className="wrapped-year">{view.year}</span>
-        {view.partial && <span className="chip">bis jetzt</span>}
       </div>
 
       {plus !== null && (

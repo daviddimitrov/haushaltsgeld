@@ -46,6 +46,7 @@ describe("Api", () => {
     await api.documents();
     await api.overview();
     await api.stats();
+    await api.years();
     await api.year(2026);
     await api.saveDebt({ id: "d", person: "X", amount: 1, direction: "we_owe" });
     await api.deleteDebt("d");
@@ -62,6 +63,7 @@ describe("Api", () => {
       "GET /api/documents",
       "GET /api/overview",
       "GET /api/stats",
+      "GET /api/years",
       "GET /api/year/2026",
       "PUT /api/debts/d",
       "DELETE /api/debts/d",

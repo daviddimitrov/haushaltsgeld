@@ -295,6 +295,11 @@ def test_stats_and_year(repo, monkeypatch):
     assert stats["accuracy"][0]["in_budget"] == 1
     assert stats["accuracy_from"] == "2026-10"
 
+    assert call(repo, "GET", "/api/year/2026")[0] == 404
+    assert call(repo, "GET", "/api/years")[1] == []
+    for m in ("2020-12", "2024-12", "2026-12"):
+        call(repo, "PUT", f"/api/months/{m}", {"steps": {k: True for k, _ in api.STEPS}})
+    assert call(repo, "GET", "/api/years")[1] == ["2026", "2024", "2020"]
     status, year = call(repo, "GET", "/api/year/2026")
     assert status == 200
     assert year["months"] == 2
@@ -351,5 +356,6 @@ def test_year_review_notice_after_december(repo, monkeypatch):
     _, year = call(repo, "GET", "/api/year/2026")
     assert year["wealth_plus"] == 200
     assert year["prev_wealth_plus"] is None
+    call(repo, "PUT", "/api/months/2027-12", {"steps": {k: True for k, _ in api.STEPS}})
     _, nxt = call(repo, "GET", "/api/year/2027")
     assert nxt["prev_wealth_plus"] == 200

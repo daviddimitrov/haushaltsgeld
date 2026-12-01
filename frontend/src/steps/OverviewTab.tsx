@@ -1,21 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
 
-import type { Api, Debt, Overview } from "../api";
-import { eur, monthLabel, percent, signed } from "../format";
+import type { Api, Overview } from "../api";
+import { eur, monthLabel, signed } from "../format";
 import { Banner, PageHead, SectionHead, useAsync } from "../ui";
-import { GoalBars, RestTiles, Tile } from "./Parts";
+import { Tile } from "./Parts";
 
 export type Target = "abschluss" | "checkup" | "aussenstaende" | "jahr";
 
 export function OverviewTab({ api, onGo }: { api: Api; onGo: (target: Target) => void }) {
   const [view, setView] = useState<Overview | null>(null);
-  const [debts, setDebts] = useState<Debt[]>([]);
   const { error, run } = useAsync();
 
   const reload = useCallback(async () => {
-    const [ov, state] = await Promise.all([api.overview(), api.state()]);
-    setView(ov);
-    setDebts(state.debts ?? []);
+    setView(await api.overview());
   }, [api]);
 
   useEffect(() => {
@@ -90,21 +87,6 @@ export function OverviewTab({ api, onGo }: { api: Api; onGo: (target: Target) =>
         />
       </div>
 
-      {view.check_up && (
-        <>
-          <SectionHead extra={<span className="mono muted">{new Date(view.check_up.date).toLocaleDateString("de-DE")} · {percent(view.check_up.month_share_left)} vom Monat übrig</span>}>
-            Zwischenstand
-          </SectionHead>
-          <RestTiles
-            monthShare={view.check_up.month_share_left}
-            lines={view.check_up.lines.map((l) => ({ name: l.name, rest: l.rest, budget: l.budget, ok: l.on_track }))}
-          />
-        </>
-      )}
-
-      <SectionHead>Sparziele</SectionHead>
-      <GoalBars goals={view.goals} />
-
       {(view.ending_soon.length > 0 || view.abos.length > 0) && (
         <>
           <SectionHead>Hinweise</SectionHead>
@@ -121,36 +103,6 @@ export function OverviewTab({ api, onGo }: { api: Api; onGo: (target: Target) =>
         </>
       )}
 
-      <DebtSummaryList debts={debts} />
-    </>
-  );
-}
-
-/** Nur Anzeige der offenen Außenstände; eintragen und abhaken auf der eigenen Seite. */
-function DebtSummaryList({ debts }: { debts: Debt[] }) {
-  const open = debts.filter((d) => !d.settled);
-  return (
-    <>
-      <SectionHead>Außenstände</SectionHead>
-      <div className="list">
-        {open.length === 0 && <div className="empty">Nichts offen.</div>}
-        {open.map((d) => (
-          <div key={d.id} className="row">
-            <div className="row-main">
-              <div className="row-line">
-                <span className="name">
-                  {d.person}
-                  {d.reason && <span className="muted"> · {d.reason}</span>}
-                </span>
-                <span className={`chip ${d.direction === "we_owe" ? "hot" : "ok"}`}>
-                  {d.direction === "we_owe" ? "−" : "+"}
-                  {eur(d.amount, true)}
-                </span>
-              </div>
-            </div>
-          </div>
-        ))}
-      </div>
     </>
   );
 }
