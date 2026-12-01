@@ -1,0 +1,9 @@
+{
+  "name": "Haushaltsgeld",
+  "short_name": "Haushalt",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0D0E10",
+  "theme_color": "#0D0E10"
+}

@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { accountLabel, type Api, type CloseView, type State } from "../api";
-import { eur, monthLabel, signed } from "../format";
-import { AmountInput, Money, Panel, useAsync } from "../ui";
+import { eur, monthLabel, shiftMonth, signed } from "../format";
+import { AmountInput, Banner, Bar, Money, PageHead, useAsync } from "../ui";
 import { ContractsEditor } from "./ContractsEditor";
 import { Documents } from "./Documents";
 
@@ -15,77 +15,161 @@ interface StepProps {
   done: () => Promise<void>;
 }
 
-export function Abschluss({ api, month }: { api: Api; month: string }) {
+export function Abschluss(props: {
+  api: Api;
+  month: string;
+  onMonth: (month: string) => void;
+  onProgress: (progress: [number, number]) => void;
+}) {
+  const { api, month, onProgress } = props;
   const [view, setView] = useState<CloseView | null>(null);
   const [state, setState] = useState<State | null>(null);
-  const [active, setActive] = useState<string | null>(null);
+  const [open, setOpen] = useState<string | null>(null);
   const { error, run } = useAsync();
 
   const reload = useCallback(async () => {
     const [v, s] = await Promise.all([api.close(month), api.state()]);
     setView(v);
     setState(s);
-    setActive((current) => current ?? v.steps.find((st) => !st.done)?.key ?? v.steps[0].key);
-  }, [api, month]);
+    onProgress([v.steps.filter((st) => st.done).length, v.steps.length]);
+    setOpen((current) => (current === null ? (v.steps.find((st) => !st.done)?.key ?? "") : current));
+  }, [api, month, onProgress]);
 
   useEffect(() => {
     void run(reload);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [reload]);
 
-  if (!view || !state) return <p className="muted">{error ?? "Lade …"}</p>;
+  const nav = (
+    <>
+      <button type="button" className="icon-btn small" onClick={() => props.onMonth(shiftMonth(month, -1))} aria-label="Vormonat">
+        <i className="bi bi-chevron-left" />
+      </button>
+      <button type="button" className="icon-btn small" onClick={() => props.onMonth(shiftMonth(month, 1))} aria-label="Folgemonat">
+        <i className="bi bi-chevron-right" />
+      </button>
+    </>
+  );
 
-  const index = view.steps.findIndex((s) => s.key === active);
-  const step = view.steps[index] ?? view.steps[0];
+  if (!view || !state) {
+    return (
+      <>
+        <PageHead title={monthLabel(month)} nav={nav} />
+        <p className={error ? "error" : "loading"}>{error ?? "Lade …"}</p>
+      </>
+    );
+  }
+
   const doneCount = view.steps.filter((s) => s.done).length;
 
-  const done = async () => {
-    await api.saveMonth(month, { steps: { [step.key]: true } });
-    const next = view.steps.slice(index + 1).find((s) => !s.done);
+  const toggle = (key: string, done: boolean) =>
+    run(async () => {
+      await api.saveMonth(month, { steps: { [key]: done } });
+      await reload();
+    });
+
+  const finish = (key: string) => async () => {
+    const index = view.steps.findIndex((s) => s.key === key);
+    await api.saveMonth(month, { steps: { [key]: true } });
     await reload();
-    if (next) setActive(next.key);
+    setOpen(view.steps.slice(index + 1).find((s) => !s.done)?.key ?? "");
   };
 
-  const props: StepProps = { api, month, view, state, reload, done };
-
   return (
-    <div className="wizard">
-      <ol className="steps">
-        <li className="progress">
-          {doneCount}/{view.steps.length} erledigt
-        </li>
-        {view.steps.map((s, i) => (
-          <li key={s.key}>
-            <button className={`${s.key === step.key ? "active" : ""} ${s.done ? "done" : ""}`} onClick={() => setActive(s.key)}>
-              <span className="check">{s.done ? "✓" : i + 1}</span>
-              {s.label}
-            </button>
-          </li>
-        ))}
-      </ol>
-      <div className="step-body">
-        {error && <p className="error">{error}</p>}
-        {step.key === "budgets_eintragen" && <BudgetsEintragen {...props} />}
-        {step.key === "ueberweisen" && <Ueberweisen {...props} />}
-        {step.key === "spareinlagen" && <Spareinlagen {...props} />}
-        {step.key === "vertraege" && <Vertraege {...props} />}
-        {step.key === "budgets_kalkulieren" && <BudgetsKalkulieren {...props} />}
-        {step.key === "etf" && <Etf {...props} />}
-        {step.key === "entgelt" && <Entgelt {...props} />}
-        {step.key === "delta_log" && <DeltaLog {...props} />}
-        {step.key === "check_up" && <MonthCheckUp {...props} />}
+    <>
+      <PageHead title={monthLabel(month)} meta={`${doneCount}/${view.steps.length}`} nav={nav} />
+      <Bar value={doneCount / view.steps.length} />
+      {error && <p className="error">{error}</p>}
+      <div className="list">
+        {view.steps.map((s, i) => {
+          const isOpen = open === s.key;
+          const stepProps: StepProps = { api, month, view, state, reload, done: finish(s.key) };
+          return (
+            <div key={s.key} className={`row ${s.done ? "checked" : ""} ${isOpen ? "open" : ""}`}>
+              <button
+                type="button"
+                className="check"
+                aria-label={s.done ? "als offen markieren" : "als erledigt markieren"}
+                onClick={() => void toggle(s.key, !s.done)}
+              >
+                <i className="bi bi-check-lg" />
+              </button>
+              <div className="row-main">
+                <button type="button" className="row-line" onClick={() => setOpen(isOpen ? "" : s.key)}>
+                  <span className="name">{s.label}</span>
+                  <StepChip stepKey={s.key} view={view} />
+                  <span className="mono step-no">{i + 1}</span>
+                  <i className="bi bi-chevron-down chevron" />
+                </button>
+                {isOpen && (
+                  <div className="detail">
+                    <StepBody stepKey={s.key} {...stepProps} />
+                  </div>
+                )}
+              </div>
+            </div>
+          );
+        })}
       </div>
-    </div>
+    </>
   );
+}
+
+/** Kurzinfo rechts in der Zeile, damit man den Stand ohne Aufklappen sieht. */
+function StepChip({ stepKey, view }: { stepKey: string; view: CloseView }) {
+  const r = view.result;
+  const hk = view.goals.find((g) => g.account === "hohe_kante");
+  let chip: ReactNode = null;
+  if (stepKey === "budgets_eintragen" && r) chip = <span className={`chip ${r.bilanz >= 0 ? "ok" : "hot"}`}>{signed(r.bilanz)}</span>;
+  if (stepKey === "ueberweisen" && r) {
+    const sum = Object.values(r.transfers).reduce((a, b) => a + b, 0);
+    chip = <span className="chip">{sum > 0 ? eur(sum, true) : "nichts"}</span>;
+  }
+  if (stepKey === "spareinlagen" && hk && view.balances.hohe_kante !== undefined)
+    chip = <span className="chip">{hk.missing > 0 ? `fehlt ${eur(hk.missing, true)}` : "voll"}</span>;
+  if (stepKey === "vertraege" && view.ending_soon.length > 0) chip = <span className="chip hot">{view.ending_soon.length} endet bald</span>;
+  if (stepKey === "budgets_kalkulieren")
+    chip =
+      view.cut_options.length > 0 ? <span className="chip hot">über Grenze</span> : <span className="chip">Grenze {eur(view.limit, true)}</span>;
+  if (stepKey === "etf" && view.etf_transfer !== null)
+    chip = <span className={`chip ${view.etf_transfer > 0 ? "ok" : ""}`}>{view.etf_transfer > 0 ? eur(view.etf_transfer, true) : "nichts"}</span>;
+  if (stepKey === "delta_log" && view.delta?.deltas.alles !== undefined)
+    chip = <span className={`chip ${view.delta.deltas.alles >= 0 ? "ok" : "hot"}`}>{signed(view.delta.deltas.alles)}</span>;
+  return chip;
+}
+
+function StepBody(props: StepProps & { stepKey: string }) {
+  switch (props.stepKey) {
+    case "budgets_eintragen":
+      return <BudgetsEintragen {...props} />;
+    case "ueberweisen":
+      return <Ueberweisen {...props} />;
+    case "spareinlagen":
+      return <Spareinlagen {...props} />;
+    case "vertraege":
+      return <Vertraege {...props} />;
+    case "budgets_kalkulieren":
+      return <BudgetsKalkulieren {...props} />;
+    case "etf":
+      return <Etf {...props} />;
+    case "entgelt":
+      return <Entgelt {...props} />;
+    case "delta_log":
+      return <DeltaLog {...props} />;
+    case "check_up":
+      return <MonthCheckUp {...props} />;
+    default:
+      return null;
+  }
 }
 
 function DoneButton({ onDone, disabled, label = "Erledigt" }: { onDone: () => Promise<void>; disabled?: boolean; label?: string }) {
   const { busy, error, run } = useAsync();
   return (
     <div className="actions">
-      {error && <span className="error">{error}</span>}
-      <button className="primary" disabled={busy || disabled} onClick={() => void run(onDone)}>
-        {label}
+      {error && <span className="error small">{error}</span>}
+      <button type="button" className="btn primary" disabled={busy || disabled} onClick={() => void run(onDone)}>
+        <i className="bi bi-check-lg" /> {label}
       </button>
     </div>
   );
@@ -95,52 +179,49 @@ function DoneButton({ onDone, disabled, label = "Erledigt" }: { onDone: () => Pr
 function BudgetsEintragen({ api, month, view, reload, done }: StepProps) {
   const [life, setLife] = useState<number | null>(view.spent.life);
   const [fun, setFun] = useState<number | null>(view.spent.fun);
-  const save = async () => {
-    await api.saveMonth(month, { life_spent: life ?? undefined, fun_spent: fun ?? undefined });
-    await reload();
-  };
+  const r = view.result;
+  const dirty = life !== view.spent.life || fun !== view.spent.fun;
   return (
-    <Panel title="Was habt ihr ausgegeben?">
-      <p className="muted">Die Werte für {monthLabel(month)} stehen in Finanzguru.</p>
-      <div className="row">
-        <AmountInput label={`LIFE (Budget ${eur(view.budget?.life, true)})`} value={life} onChange={setLife} />
-        <AmountInput label={`FUN (Budget ${eur(view.budget?.fun, true)})`} value={fun} onChange={setFun} />
+    <>
+      <p>Ausgaben für {monthLabel(month)} aus Finanzguru.</p>
+      <div className="grid2">
+        <AmountInput label={`LIFE · Budget ${eur(view.budget?.life, true)}`} value={life} onChange={setLife} />
+        <AmountInput label={`FUN · Budget ${eur(view.budget?.fun, true)}`} value={fun} onChange={setFun} />
       </div>
-      {view.result && (
-        <table>
+      {r && !dirty && (
+        <table className="kv">
           <tbody>
-            <tr><td>LIFE übrig</td><td><Money value={view.result.life_rest} tone /></td></tr>
-            <tr><td>FUN übrig</td><td><Money value={view.result.fun_rest} tone /></td></tr>
-            <tr className="total"><td>Bilanz</td><td><Money value={view.result.bilanz} tone /></td></tr>
+            <tr><td>LIFE übrig</td><td><Money value={r.life_rest} tone /></td></tr>
+            <tr><td>FUN übrig</td><td><Money value={r.fun_rest} tone /></td></tr>
+            <tr className="total"><td>Bilanz</td><td><Money value={r.bilanz} tone /></td></tr>
           </tbody>
         </table>
       )}
       <DoneButton
         disabled={life === null || fun === null}
-        label={view.result ? "Speichern & weiter" : "Speichern"}
+        label={r && !dirty ? "Erledigt" : "Berechnen"}
         onDone={async () => {
-          await save();
-          if (view.result) await done();
+          if (r && !dirty) return done();
+          await api.saveMonth(month, { life_spent: life ?? undefined, fun_spent: fun ?? undefined });
+          await reload();
         }}
       />
-    </Panel>
+    </>
   );
 }
 
 // 2 ------------------------------------------------------------------------- //
 function Ueberweisen({ view, done }: StepProps) {
-  if (!view.result) return <Panel title="Überweisen"><p>Erst Schritt 1 ausfüllen.</p></Panel>;
+  if (!view.result) return <p>Erst die Ausgaben eintragen.</p>;
   const transfers = Object.entries(view.result.transfers).filter(([, v]) => v > 0);
   return (
-    <Panel title="Überschüsse überweisen">
+    <>
       {transfers.length === 0 ? (
-        <p>
-          Bilanz {signed(view.result.bilanz)}: nur Überschüsse werden verteilt, diesen Monat geht nichts raus.
-        </p>
+        <Banner icon="bi-info-circle">Bilanz {signed(view.result.bilanz)}. Verteilt werden nur Überschüsse, diesen Monat geht nichts raus.</Banner>
       ) : (
         <>
-          <p className="muted">In der Banking-App überweisen:</p>
-          <table>
+          <p>In quirion bzw. der Banking-App überweisen:</p>
+          <table className="kv">
             <tbody>
               {transfers.map(([acc, amount]) => (
                 <tr key={acc}><td>{accountLabel(acc)}</td><td><Money value={amount} /></td></tr>
@@ -149,8 +230,8 @@ function Ueberweisen({ view, done }: StepProps) {
           </table>
         </>
       )}
-      <DoneButton onDone={done} label={transfers.length ? "Alles überwiesen" : "Weiter"} />
-    </Panel>
+      <DoneButton onDone={done} label={transfers.length ? "Alles überwiesen" : "Erledigt"} />
+    </>
   );
 }
 
@@ -161,16 +242,11 @@ function BalanceInputs({ api, month, view, reload, accounts }: StepProps & { acc
   const [values, setValues] = useState<Record<string, number | null>>(() =>
     Object.fromEntries(accounts.map((a) => [a, view.balances[a] ?? null])),
   );
-  const { busy, run } = useAsync();
-  const save = () =>
-    run(async () => {
-      const balances = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null)) as Record<string, number>;
-      await api.saveMonth(month, { balances });
-      await reload();
-    });
+  const { busy, error, run } = useAsync();
+  const dirty = accounts.some((a) => (values[a] ?? undefined) !== view.balances[a]);
   return (
     <>
-      <div className="grid">
+      <div className="grid3">
         {accounts.map((acc) => (
           <AmountInput
             key={acc}
@@ -181,7 +257,25 @@ function BalanceInputs({ api, month, view, reload, accounts }: StepProps & { acc
           />
         ))}
       </div>
-      <button disabled={busy} onClick={() => void save()}>Kontostände speichern</button>
+      {dirty && (
+        <div className="actions start">
+          {error && <span className="error small">{error}</span>}
+          <button
+            type="button"
+            className="btn"
+            disabled={busy}
+            onClick={() =>
+              void run(async () => {
+                const balances = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== null)) as Record<string, number>;
+                await api.saveMonth(month, { balances });
+                await reload();
+              })
+            }
+          >
+            Kontostände speichern
+          </button>
+        </div>
+      )}
     </>
   );
 }
@@ -189,34 +283,36 @@ function BalanceInputs({ api, month, view, reload, accounts }: StepProps & { acc
 function Spareinlagen(props: StepProps) {
   const { view, done } = props;
   return (
-    <Panel title="Spareinlagen">
+    <>
       <BalanceInputs {...props} accounts={SAVINGS} />
-      <table>
+      <table className="kv">
         <thead><tr><th>Ziel</th><th>Soll</th><th>Haben</th><th>Fehlt</th></tr></thead>
         <tbody>
           {view.goals.map((g) => (
             <tr key={g.account}>
-              <td>{g.name}</td><td><Money value={g.soll} round /></td><td><Money value={g.haben} round /></td>
-              <td>{g.missing > 0 ? <Money value={g.missing} round /> : "voll ✓"}</td>
+              <td>{g.name}</td>
+              <td><Money value={g.soll} round /></td>
+              <td><Money value={g.haben} round /></td>
+              <td>{g.missing > 0 ? <Money value={g.missing} round /> : <span className="pos">voll</span>}</td>
             </tr>
           ))}
         </tbody>
       </table>
       <DoneButton onDone={done} />
-    </Panel>
+    </>
   );
 }
 
 // 4 (Verträge vor Budgets: die Grenze hängt an den Fixkosten) --------------- //
 function Vertraege({ api, view, state, reload, done }: StepProps) {
   return (
-    <Panel title="Verträge & Fixkosten">
+    <>
       <p>
-        Fixkosten <Money value={view.fixed_costs} /> bei Einkommen <Money value={view.income_total} round />.
+        Fixkosten <strong>{eur(view.fixed_costs)}</strong> bei {eur(view.income_total, true)} Einkommen.
       </p>
       <ContractsEditor api={api} contracts={state.contracts} incomeTotal={view.income_total} endingSoon={view.ending_soon} onChange={reload} />
       <DoneButton onDone={done} />
-    </Panel>
+    </>
   );
 }
 
@@ -225,48 +321,57 @@ function BudgetsKalkulieren({ api, view, reload, done }: StepProps) {
   const planned = view.planned_budget;
   const [life, setLife] = useState<number | null>(planned?.life ?? null);
   const [fun, setFun] = useState<number | null>(planned?.fun ?? null);
-  const { busy, run } = useAsync();
+  const [formKey, setFormKey] = useState(0);
+  const { busy, error, run } = useAsync();
   const apply = (l: number, f: number) =>
     run(async () => {
       await api.saveBudget(view.planned_for, l, f);
       setLife(l);
       setFun(f);
+      setFormKey((k) => k + 1);
       await reload();
     });
-  const total = (life ?? 0) + (fun ?? 0);
+  const total = (planned?.life ?? 0) + (planned?.fun ?? 0);
+  const changed = life !== planned?.life || fun !== planned?.fun;
   return (
-    <Panel title={`Budgets ab ${monthLabel(view.planned_for)}`}>
+    <>
       <p>
-        Grenze: <Money value={view.income_total} round /> Einkommen − <Money value={view.fixed_costs} round /> Fixkosten ={" "}
-        <strong><Money value={view.limit} /></strong>
+        Grenze für {monthLabel(view.planned_for)}: {eur(view.income_total, true)} Einkommen − {eur(view.fixed_costs, true)} Fixkosten ={" "}
+        <strong>{eur(view.limit)}</strong>
       </p>
       {view.cut_options.length > 0 ? (
         <>
-          <p className="warn">
-            LIFE + FUN liegen bei <Money value={planned?.total} round />, also <Money value={(planned?.total ?? 0) - view.limit} round /> über der Grenze.
-          </p>
+          <Banner icon="bi-exclamation-triangle" warn>
+            LIFE + FUN liegen bei {eur(total, true)}, also {eur(total - view.limit, true)} über der Grenze. Welche Variante?
+          </Banner>
           <div className="options">
             {view.cut_options.map((o) => (
-              <button key={o.key} disabled={busy} onClick={() => void apply(o.life, o.fun)}>
-                <strong>{o.label}</strong>
-                <span>LIFE {eur(o.life, true)} · FUN {eur(o.fun, true)}</span>
+              <button key={o.key} type="button" className="option" disabled={busy} onClick={() => void apply(o.life, o.fun)}>
+                <span>{o.label}</span>
+                <span className="mono">LIFE {eur(o.life, true)} · FUN {eur(o.fun, true)}</span>
               </button>
             ))}
           </div>
         </>
       ) : (
-        <p className="ok-text">Budgets passen unter die Grenze ({eur(view.limit - total, true)} Luft).</p>
+        <Banner icon="bi-check-circle">
+          LIFE {eur(planned?.life, true)} + FUN {eur(planned?.fun, true)} passen, {eur(view.limit - total, true)} Luft. Danach in Finanzguru übernehmen.
+        </Banner>
       )}
-      <div className="row">
-        <AmountInput key={`l${planned?.life}`} label="LIFE" value={life} onChange={setLife} />
-        <AmountInput key={`f${planned?.fun}`} label="FUN" value={fun} onChange={setFun} />
+      <div className="grid2" key={formKey}>
+        <AmountInput label="LIFE" value={life} onChange={setLife} />
+        <AmountInput label="FUN" value={fun} onChange={setFun} />
       </div>
-      <button disabled={busy || life === null || fun === null} onClick={() => void apply(life ?? 0, fun ?? 0)}>
-        Budget speichern
-      </button>
-      <p className="muted">Danach in Finanzguru übernehmen.</p>
+      <div className="actions">
+        {error && <span className="error small">{error}</span>}
+        {changed && (
+          <button type="button" className="btn" disabled={busy || life === null || fun === null} onClick={() => void apply(life ?? 0, fun ?? 0)}>
+            Budget speichern
+          </button>
+        )}
+      </div>
       <DoneButton onDone={done} disabled={view.cut_options.length > 0} />
-    </Panel>
+    </>
   );
 }
 
@@ -274,24 +379,26 @@ function BudgetsKalkulieren({ api, view, reload, done }: StepProps) {
 function Etf({ view, done }: StepProps) {
   const hk = view.goals.find((g) => g.account === "hohe_kante");
   return (
-    <Panel title="Hohe Kante / ETF">
+    <>
       {view.etf_transfer && view.etf_transfer > 0 ? (
-        <p>Die Hohe Kante ist voll: <strong><Money value={view.etf_transfer} /></strong> auf den ETF überweisen.</p>
+        <Banner icon="bi-arrow-right-circle">
+          Die Hohe Kante ist voll: <strong>{eur(view.etf_transfer)}</strong> auf den ETF überweisen.
+        </Banner>
       ) : (
         <p>Hohe Kante noch nicht voll, es fehlen {eur(hk?.missing, true)}. Nichts zu tun.</p>
       )}
-      <DoneButton onDone={done} label={view.etf_transfer ? "Überwiesen" : "Weiter"} />
-    </Panel>
+      <DoneButton onDone={done} label={view.etf_transfer ? "Überwiesen" : "Erledigt"} />
+    </>
   );
 }
 
 // 7 ------------------------------------------------------------------------- //
 function Entgelt({ api, month, done }: StepProps) {
   return (
-    <Panel title="Entgeltbescheinigung">
+    <>
       <Documents api={api} month={month} />
       <DoneButton onDone={done} />
-    </Panel>
+    </>
   );
 }
 
@@ -300,59 +407,65 @@ const ALL_ACCOUNTS = ["etf", "giro", "urlaub", "hohe_kante", "quatschgeld", "elt
 
 function DeltaLog(props: StepProps) {
   const { view, done } = props;
+  const delta = view.delta;
   return (
-    <Panel title="Delta Log">
+    <>
       <BalanceInputs {...props} accounts={ALL_ACCOUNTS} />
-      {view.delta && (
-        <table>
+      {delta && (
+        <table className="kv">
           <thead><tr><th>Konto</th><th>Stand</th><th>Δ</th></tr></thead>
           <tbody>
-            {ALL_ACCOUNTS.filter((a) => view.delta?.balances[a] !== undefined).map((a) => (
+            {ALL_ACCOUNTS.filter((a) => delta.balances[a] !== undefined).map((a) => (
               <tr key={a}>
-                <td>{accountLabel(a)}</td><td><Money value={view.delta?.balances[a]} round /></td>
-                <td className={(view.delta?.deltas[a] ?? 0) < 0 ? "neg" : "pos"}>{signed(view.delta?.deltas[a])}</td>
+                <td>{accountLabel(a)}</td>
+                <td>{eur(delta.balances[a], true)}</td>
+                <td className={(delta.deltas[a] ?? 0) < 0 ? "neg" : "pos"}>{delta.deltas[a] === undefined ? "neu" : signed(delta.deltas[a])}</td>
               </tr>
             ))}
-            <tr className="total"><td>Alles</td><td><Money value={view.delta.alles} round /></td><td>{signed(view.delta.deltas.alles)}</td></tr>
+            <tr className="total">
+              <td>Alles</td>
+              <td>{eur(delta.alles, true)}</td>
+              <td className={(delta.deltas.alles ?? 0) < 0 ? "neg" : "pos"}>{signed(delta.deltas.alles)}</td>
+            </tr>
           </tbody>
         </table>
       )}
       <DoneButton onDone={done} />
-    </Panel>
+    </>
   );
 }
 
 // 9 ------------------------------------------------------------------------- //
 function MonthCheckUp({ view, done }: StepProps) {
   const r = view.result;
+  if (!r) return <p>Erst die Ausgaben eintragen.</p>;
   const hk = view.goals.find((g) => g.account === "hohe_kante");
   const others = view.goals.filter((g) => g.account !== "hohe_kante");
-  const rule = view.result && Object.entries(view.result.transfers);
+  const under = (v: number) => (v >= 0 ? "unter" : "über");
+  const transfers = Object.entries(r.transfers);
   return (
-    <Panel title={`So lief der ${monthLabel(view.month)}`}>
-      {r ? (
-        <div className="summary">
-          <p>
-            LIFE lag <Money value={Math.abs(r.life_rest)} round /> {r.life_rest >= 0 ? "unter" : "über"} Budget, FUN{" "}
-            <Money value={Math.abs(r.fun_rest)} round /> {r.fun_rest >= 0 ? "unter" : "über"} Budget. Zusammen{" "}
-            <strong><Money value={r.bilanz} round tone /></strong>
-            {r.bilanz > 0 ? `, verteilt auf ${rule?.map(([a, v]) => `${accountLabel(a)} ${eur(v, true)}`).join(", ")}.` : ", es wird nichts überwiesen."}
-          </p>
-          {view.planned_budget && (
-            <p>
-              Ab {monthLabel(view.planned_for)}: LIFE {eur(view.planned_budget.life, true)}, FUN {eur(view.planned_budget.fun, true)}.
-            </p>
-          )}
-          {hk && <p>Hohe Kante: {hk.missing > 0 ? `noch ${eur(hk.missing, true)} bis zum Soll.` : "voll."}</p>}
-          {others.map((g) => (
-            <p key={g.account}>{g.name}: {g.missing > 0 ? `noch ${eur(g.missing, true)}.` : "geschafft."}</p>
-          ))}
-          {view.delta && <p>Vermögen gesamt {eur(view.delta.alles, true)} ({signed(view.delta.deltas.alles)} zum Vormonat).</p>}
-        </div>
-      ) : (
-        <p>Erst Schritt 1 ausfüllen.</p>
+    <>
+      <p>
+        LIFE lag <strong>{eur(Math.abs(r.life_rest), true)}</strong> {under(r.life_rest)} Budget, FUN <strong>{eur(Math.abs(r.fun_rest), true)}</strong>{" "}
+        {under(r.fun_rest)} Budget. Zusammen <strong>{signed(r.bilanz)}</strong>
+        {r.bilanz > 0 ? `, verteilt auf ${transfers.map(([a, v]) => `${accountLabel(a)} ${eur(v, true)}`).join(", ")}.` : ", deshalb wird nichts überwiesen."}
+      </p>
+      {view.planned_budget && (
+        <p>
+          Ab {monthLabel(view.planned_for)} gilt LIFE <strong>{eur(view.planned_budget.life, true)}</strong> und FUN{" "}
+          <strong>{eur(view.planned_budget.fun, true)}</strong>.
+        </p>
+      )}
+      <p>
+        {hk && (hk.missing > 0 ? `Der Hohen Kante fehlen noch ${eur(hk.missing, true)} bis zum Soll.` : "Die Hohe Kante ist voll.")}{" "}
+        {others.map((g) => (g.missing > 0 ? `Für ${g.name} fehlen noch ${eur(g.missing, true)}. ` : `${g.name} ist geschafft. `))}
+      </p>
+      {view.delta && (
+        <p>
+          Vermögen gesamt <strong>{eur(view.delta.alles, true)}</strong>, {signed(view.delta.deltas.alles)} zum Vormonat.
+        </p>
       )}
       <DoneButton onDone={done} label="Abschluss fertig" />
-    </Panel>
+    </>
   );
 }

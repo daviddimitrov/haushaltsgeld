@@ -21,7 +21,7 @@ async function start() {
       </StrictMode>,
     );
   } catch (err) {
-    root.render(<p className="error">Start fehlgeschlagen: {String(err)}</p>);
+    root.render(<p className="error" style={{ padding: 24 }}>Start fehlgeschlagen: {String(err)}</p>);
   }
 }
 

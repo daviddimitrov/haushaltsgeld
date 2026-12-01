@@ -9,13 +9,13 @@ export function AmountInput(props: {
   hint?: string;
 }) {
   const [text, setText] = useState(props.value === null || props.value === undefined ? "" : String(props.value));
-  const parsed = parseAmount(text);
-  const invalid = text.trim() !== "" && parsed === null;
+  const invalid = text.trim() !== "" && parseAmount(text) === null;
   return (
     <label className="field">
       <span>{props.label}</span>
       <input
         inputMode="decimal"
+        enterKeyHint="done"
         value={text}
         aria-invalid={invalid}
         onChange={(e) => {
@@ -28,15 +28,47 @@ export function AmountInput(props: {
   );
 }
 
-export function Panel(props: { title: string; children: ReactNode; actions?: ReactNode }) {
+export function SectionHead({ children, extra }: { children: ReactNode; extra?: ReactNode }) {
   return (
-    <section className="panel">
-      <header>
-        <h2>{props.title}</h2>
-        {props.actions}
-      </header>
-      {props.children}
-    </section>
+    <div className="section-head">
+      <span>{children}</span>
+      {extra}
+      <span className="rule" />
+    </div>
+  );
+}
+
+export function PageHead({ title, meta, nav }: { title: string; meta?: ReactNode; nav?: ReactNode }) {
+  return (
+    <div className="page-head">
+      <h1>{title}</h1>
+      {meta && <span className="mono muted">{meta}</span>}
+      {nav && <div className="nav">{nav}</div>}
+    </div>
+  );
+}
+
+export function Bar({ value, marker, over }: { value: number; marker?: number; over?: boolean }) {
+  const pct = Math.max(0, Math.min(1, value)) * 100;
+  return (
+    <div className={`bar ${over ? "over" : ""}`}>
+      <div className="fill" style={{ width: `${pct}%` }} />
+      {marker !== undefined && (
+        <>
+          <div style={{ width: `${Math.max(0, Math.min(1, marker)) * 100 - pct}%` }} />
+          <div className="marker" />
+        </>
+      )}
+    </div>
+  );
+}
+
+export function Banner({ icon, warn, children }: { icon: string; warn?: boolean; children: ReactNode }) {
+  return (
+    <div className={`banner ${warn ? "warn" : ""}`}>
+      <i className={`bi ${icon}`} />
+      <span>{children}</span>
+    </div>
   );
 }
 

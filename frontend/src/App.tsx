@@ -1,59 +1,89 @@
 import { useState } from "react";
 
 import type { Api } from "./api";
-import { logout, userEmail, type AppConfig } from "./auth";
-import { monthLabel, monthToClose, shiftMonth } from "./format";
+import type { AppConfig } from "./auth";
+import { monthToClose } from "./format";
 import { Abschluss } from "./steps/Abschluss";
 import { CheckUpTab } from "./steps/CheckUpTab";
 import { HistoryTab } from "./steps/HistoryTab";
 import { SettingsTab } from "./steps/SettingsTab";
+import { Bar } from "./ui";
 
-const TABS = [
-  ["abschluss", "Monatsabschluss"],
-  ["checkup", "Check Up"],
-  ["historie", "Historie"],
-  ["einstellungen", "Einstellungen"],
+const VIEWS = [
+  { key: "abschluss", label: "Abschluss", icon: "bi-check2-square" },
+  { key: "checkup", label: "Check Up", icon: "bi-speedometer2" },
+  { key: "historie", label: "Historie", icon: "bi-graph-up" },
 ] as const;
 
-type Tab = (typeof TABS)[number][0];
+type View = (typeof VIEWS)[number]["key"] | "einstellungen";
 
 export function App({ api, config }: { api: Api; config: AppConfig }) {
-  const [tab, setTab] = useState<Tab>("abschluss");
+  const [view, setView] = useState<View>("abschluss");
   const [month, setMonth] = useState(() => monthToClose(new Date()));
+  const [progress, setProgress] = useState<[number, number] | null>(null);
 
   return (
     <div className="app">
-      <header className="top">
-        <strong>Haushaltsgeld</strong>
-        <nav>
-          {TABS.map(([key, label]) => (
-            <button key={key} className={tab === key ? "active" : ""} onClick={() => setTab(key)}>
-              {label}
+      <aside className="sidebar">
+        <div className="brand">Haushaltsgeld</div>
+        <nav className="side-nav">
+          {VIEWS.map((v) => (
+            <button key={v.key} type="button" className={`side-link ${view === v.key ? "active" : ""}`} onClick={() => setView(v.key)}>
+              <i className={`bi ${v.icon}`} />
+              <span>{v.label}</span>
+              {v.key === "abschluss" && progress && (
+                <span className="count mono">
+                  {progress[0]}/{progress[1]}
+                </span>
+              )}
             </button>
           ))}
         </nav>
-        <button className="ghost" onClick={() => logout(config)} title={userEmail() ?? ""}>
-          Abmelden
-        </button>
-      </header>
-
-      {tab === "abschluss" && (
-        <>
-          <div className="month-picker">
-            <button className="ghost" onClick={() => setMonth(shiftMonth(month, -1))} aria-label="Vormonat">
-              ‹
-            </button>
-            <h1>Abschluss {monthLabel(month)}</h1>
-            <button className="ghost" onClick={() => setMonth(shiftMonth(month, 1))} aria-label="Folgemonat">
-              ›
-            </button>
+        {progress && (
+          <div className="side-summary">
+            <div className="label">Monatsabschluss</div>
+            <div className="value mono">
+              {progress[0]} von {progress[1]} erledigt
+            </div>
+            <Bar value={progress[0] / progress[1]} />
           </div>
-          <Abschluss key={month} api={api} month={month} />
-        </>
-      )}
-      {tab === "checkup" && <CheckUpTab api={api} />}
-      {tab === "historie" && <HistoryTab api={api} />}
-      {tab === "einstellungen" && <SettingsTab api={api} />}
+        )}
+        <button
+          type="button"
+          className={`side-link side-account ${view === "einstellungen" ? "active" : ""}`}
+          onClick={() => setView("einstellungen")}
+        >
+          <i className="bi bi-gear" />
+          <span>Einstellungen</span>
+        </button>
+      </aside>
+
+      <main className="main">
+        <header className="topbar">
+          <div className="seg" role="tablist">
+            {VIEWS.map((v) => (
+              <button key={v.key} type="button" className={view === v.key ? "active" : ""} onClick={() => setView(v.key)}>
+                {v.label}
+              </button>
+            ))}
+          </div>
+          <button
+            type="button"
+            className={`icon-btn ${view === "einstellungen" ? "active" : ""}`}
+            onClick={() => setView("einstellungen")}
+            aria-label="Einstellungen"
+          >
+            <i className="bi bi-gear" />
+          </button>
+        </header>
+
+        <div className="content">
+          {view === "abschluss" && <Abschluss key={month} api={api} month={month} onMonth={setMonth} onProgress={setProgress} />}
+          {view === "checkup" && <CheckUpTab api={api} />}
+          {view === "historie" && <HistoryTab api={api} />}
+          {view === "einstellungen" && <SettingsTab api={api} config={config} />}
+        </div>
+      </main>
     </div>
   );
 }

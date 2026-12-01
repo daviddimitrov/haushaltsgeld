@@ -2,9 +2,14 @@ import { useState } from "react";
 
 import type { Api, Contract } from "../api";
 import { eur, parseAmount, slug } from "../format";
-import { useAsync } from "../ui";
+import { SectionHead, useAsync } from "../ui";
 
-const TURNUS = [1, 3, 6, 12];
+const TURNUS: [number, string][] = [
+  [1, "monatlich"],
+  [3, "alle 3 Monate"],
+  [6, "halbjährlich"],
+  [12, "jährlich"],
+];
 
 function monthly(c: Contract, incomeTotal: number): number {
   const base = c.percent_of_income !== undefined ? incomeTotal * c.percent_of_income : (c.amount ?? 0);
@@ -20,6 +25,10 @@ export function ContractsEditor(props: {
 }) {
   const { busy, error, run } = useAsync();
   const [draft, setDraft] = useState("");
+  const [open, setOpen] = useState<string | null>(null);
+
+  // Personen kommen aus den Daten, nicht aus dem Code.
+  const who = [...new Set(["Alle", ...props.contracts.map((c) => c.who)])];
 
   const save = (c: Contract) =>
     run(async () => {
@@ -31,6 +40,7 @@ export function ContractsEditor(props: {
     run(async () => {
       if (!window.confirm(`„${c.name}“ entfernen?`)) return;
       await props.api.deleteContract(c.id);
+      setOpen(null);
       await props.onChange();
     });
 
@@ -38,11 +48,9 @@ export function ContractsEditor(props: {
     const name = draft.trim();
     if (!name) return;
     setDraft("");
+    setOpen(slug(name));
     void save({ id: slug(name), name, who: "Alle", turnus: 1, amount: 0, kind: "fix" });
   };
-
-  // Personen kommen aus den Daten, nicht aus dem Code.
-  const who = [...new Set(["Alle", ...props.contracts.map((c) => c.who)])];
 
   const groups: [string, Contract[]][] = [
     ["Verträge", props.contracts.filter((c) => c.kind !== "saving")],
@@ -50,63 +58,116 @@ export function ContractsEditor(props: {
   ];
 
   return (
-    <div className="contracts">
-      {error && <p className="error">{error}</p>}
+    <div>
+      {error && <p className="error small">{error}</p>}
       {groups.map(([title, list]) => (
-        <table key={title}>
-          <thead>
-            <tr><th>{title}</th><th>Wer</th><th>Turnus</th><th>Betrag</th><th>mtl.</th><th>Ende</th><th /></tr>
-          </thead>
-          <tbody>
-            {list.map((c) => (
-              <tr key={c.id} className={props.endingSoon.includes(c.id) ? "warn-row" : ""}>
-                <td>{c.name}</td>
-                <td>
-                  <select value={c.who} disabled={busy} onChange={(e) => void save({ ...c, who: e.target.value })}>
-                    {who.map((w) => <option key={w}>{w}</option>)}
-                  </select>
-                </td>
-                <td>
-                  <select value={c.turnus} disabled={busy} onChange={(e) => void save({ ...c, turnus: Number(e.target.value) })}>
-                    {TURNUS.map((t) => <option key={t} value={t}>{t === 1 ? "monatl." : `${t} Mon.`}</option>)}
-                  </select>
-                </td>
-                <td>
-                  {c.percent_of_income !== undefined ? (
-                    <span className="muted">{Math.round(c.percent_of_income * 1000) / 10} % Einkommen</span>
-                  ) : (
-                    <input
-                      className="num"
-                      defaultValue={c.amount ?? 0}
-                      disabled={busy}
-                      onBlur={(e) => {
-                        const v = parseAmount(e.target.value);
-                        if (v !== null && v !== c.amount) void save({ ...c, amount: v });
-                      }}
-                    />
-                  )}
-                </td>
-                <td className="num">{eur(monthly(c, props.incomeTotal))}</td>
-                <td>
-                  <input
-                    type="date"
-                    defaultValue={c.ends ?? ""}
-                    disabled={busy}
-                    onBlur={(e) => {
-                      const ends = e.target.value || undefined;
-                      if (ends !== c.ends) void save({ ...c, ends });
-                    }}
-                  />
-                </td>
-                <td><button className="ghost" disabled={busy} onClick={() => void remove(c)} aria-label="entfernen">✕</button></td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
+        <div key={title}>
+          <SectionHead extra={<span className="mono muted">{eur(list.reduce((s, c) => s + monthly(c, props.incomeTotal), 0), true)}</span>}>
+            {title}
+          </SectionHead>
+          {list.map((c) => (
+            <div key={c.id}>
+              <button
+                type="button"
+                className={`contract-row ${props.endingSoon.includes(c.id) ? "ending" : ""}`}
+                style={{ width: "100%", textAlign: "left" }}
+                onClick={() => setOpen(open === c.id ? null : c.id)}
+              >
+                <span className="name">{c.name}</span>
+                <span className="mono muted small">{c.who}</span>
+                <span className="mono monthly">{eur(monthly(c, props.incomeTotal))}</span>
+                <i className={`bi bi-chevron-${open === c.id ? "up" : "down"} chevron`} />
+              </button>
+              {open === c.id && <ContractForm contract={c} who={who} busy={busy} onSave={save} onRemove={remove} />}
+            </div>
+          ))}
+        </div>
       ))}
-      <div className="row">
-        <input placeholder="Neuer Vertrag" value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => e.key === "Enter" && add()} />
-        <button disabled={busy || !draft.trim()} onClick={add}>Hinzufügen</button>
+      <label className="quick">
+        <i className="bi bi-plus-lg" />
+        <input
+          placeholder="Neuer Vertrag"
+          value={draft}
+          enterKeyHint="done"
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+        />
+      </label>
+    </div>
+  );
+}
+
+function ContractForm(props: {
+  contract: Contract;
+  who: string[];
+  busy: boolean;
+  onSave: (c: Contract) => void;
+  onRemove: (c: Contract) => void;
+}) {
+  const c = props.contract;
+  return (
+    <div className="contract-edit">
+      <label className="field">
+        <span>Wer</span>
+        <select value={c.who} disabled={props.busy} onChange={(e) => props.onSave({ ...c, who: e.target.value })}>
+          {props.who.map((w) => (
+            <option key={w}>{w}</option>
+          ))}
+        </select>
+      </label>
+      <label className="field">
+        <span>Turnus</span>
+        <select value={c.turnus} disabled={props.busy} onChange={(e) => props.onSave({ ...c, turnus: Number(e.target.value) })}>
+          {TURNUS.map(([t, label]) => (
+            <option key={t} value={t}>
+              {label}
+            </option>
+          ))}
+        </select>
+      </label>
+      {c.percent_of_income !== undefined ? (
+        <label className="field">
+          <span>Anteil Einkommen (%)</span>
+          <input
+            inputMode="decimal"
+            defaultValue={Math.round(c.percent_of_income * 1000) / 10}
+            disabled={props.busy}
+            onBlur={(e) => {
+              const v = parseAmount(e.target.value);
+              if (v !== null && v / 100 !== c.percent_of_income) props.onSave({ ...c, percent_of_income: v / 100 });
+            }}
+          />
+        </label>
+      ) : (
+        <label className="field">
+          <span>Betrag pro Zahlung</span>
+          <input
+            inputMode="decimal"
+            defaultValue={c.amount ?? 0}
+            disabled={props.busy}
+            onBlur={(e) => {
+              const v = parseAmount(e.target.value);
+              if (v !== null && v !== c.amount) props.onSave({ ...c, amount: v });
+            }}
+          />
+        </label>
+      )}
+      <label className="field">
+        <span>Vertragsende</span>
+        <input
+          type="date"
+          defaultValue={c.ends ?? ""}
+          disabled={props.busy}
+          onBlur={(e) => {
+            const ends = e.target.value || undefined;
+            if (ends !== c.ends) props.onSave({ ...c, ends });
+          }}
+        />
+      </label>
+      <div className="actions start" style={{ gridColumn: "1 / -1" }}>
+        <button type="button" className="btn danger" disabled={props.busy} onClick={() => props.onRemove(c)}>
+          <i className="bi bi-trash" /> Entfernen
+        </button>
       </div>
     </div>
   );

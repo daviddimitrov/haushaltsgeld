@@ -2,7 +2,7 @@ import { useState } from "react";
 
 import type { Api, CheckUpView } from "../api";
 import { eur, monthLabel, percent } from "../format";
-import { AmountInput, Dot, Money, Panel, useAsync } from "../ui";
+import { AmountInput, Banner, Bar, PageHead, SectionHead, useAsync } from "../ui";
 
 /** Zwischenstand im laufenden Monat: müssen wir bremsen? */
 export function CheckUpTab({ api }: { api: Api }) {
@@ -12,46 +12,49 @@ export function CheckUpTab({ api }: { api: Api }) {
   const { busy, error, run } = useAsync();
 
   return (
-    <Panel title="Check Up – wie stehen wir?">
+    <>
+      <PageHead title="Check Up" meta={view ? `${monthLabel(view.month)} · noch ${view.days_left} Tage` : undefined} />
       <p className="muted">Restbeträge aus Finanzguru eintragen.</p>
-      <div className="row">
+      <div className="grid2">
         <AmountInput label="LIFE Rest" value={life} onChange={setLife} />
         <AmountInput label="FUN Rest" value={fun} onChange={setFun} />
       </div>
-      <button
-        className="primary"
-        disabled={busy || life === null || fun === null}
-        onClick={() => void run(async () => setView(await api.checkUp(life ?? 0, fun ?? 0)))}
-      >
-        Auswerten
-      </button>
-      {error && <p className="error">{error}</p>}
+      <div className="actions start">
+        <button
+          type="button"
+          className="btn primary"
+          disabled={busy || life === null || fun === null}
+          onClick={() => void run(async () => setView(await api.checkUp(life ?? 0, fun ?? 0)))}
+        >
+          Auswerten
+        </button>
+        {error && <span className="error small">{error}</span>}
+      </div>
+
       {view && (
         <>
-          <p>
-            {monthLabel(view.month)}: noch <strong>{view.days_left} Tage</strong>, also {percent(view.month_share_left)} des Monats.
-          </p>
-          <table className="checkup">
-            <thead><tr><th /><th>Rest</th><th>pro Tag</th><th>Budget übrig</th><th /></tr></thead>
-            <tbody>
-              {view.lines.map((l) => (
-                <tr key={l.name} className={l.name === "Total" ? "total" : ""}>
-                  <td>{l.name}</td>
-                  <td><Money value={l.rest} round tone /></td>
-                  <td>{eur(l.per_day, true)}</td>
-                  <td>{percent(l.share_left)}</td>
-                  <td><Dot ok={l.on_track} /></td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <p className={view.lines[2].on_track ? "ok-text" : "warn"}>
-            {view.lines[2].on_track
-              ? "Ihr liegt im Plan."
-              : `Bremsen: maximal ${eur(view.lines[2].per_day, true)} pro Tag bis Monatsende.`}
-          </p>
+          <SectionHead>Budget übrig vs. Monat übrig</SectionHead>
+          {view.lines.map((l) => (
+            <div key={l.name} style={{ marginBottom: 14 }}>
+              <div className="page-head" style={{ marginBottom: 6 }}>
+                <span>{l.name}</span>
+                <span className={`mono ${l.on_track ? "pos" : "neg"}`}>{eur(l.rest, true)}</span>
+                <span className="mono muted" style={{ marginLeft: "auto" }}>
+                  {eur(l.per_day, true)} / Tag · {percent(l.share_left)}
+                </span>
+              </div>
+              <Bar value={l.share_left} marker={view.month_share_left} over={!l.on_track} />
+            </div>
+          ))}
+          {view.lines[2].on_track ? (
+            <Banner icon="bi-check-circle">Ihr liegt im Plan. Der Strich zeigt, wie viel vom Monat noch übrig ist.</Banner>
+          ) : (
+            <Banner icon="bi-exclamation-triangle" warn>
+              Bremsen: höchstens {eur(view.lines[2].per_day, true)} pro Tag bis Monatsende.
+            </Banner>
+          )}
         </>
       )}
-    </Panel>
+    </>
   );
 }
