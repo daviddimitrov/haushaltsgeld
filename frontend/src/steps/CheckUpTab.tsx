@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 
 import type { Api, CheckUpView } from "../api";
 import { eur, monthLabel, percent } from "../format";
-import { AmountInput, CopyImageButton, PageHead, useAsync } from "../ui";
+import { AmountInput, ShareImageButton, PageHead, useAsync } from "../ui";
 import { Bullets, RestTiles } from "./Parts";
 
 /** Zwischenstand im laufenden Monat: müssen wir bremsen? Wird gespeichert und auf der Übersicht gezeigt. */
@@ -63,7 +63,7 @@ export function CheckUpTab({ api }: { api: Api }) {
           />
           </div>
           <div className="actions">
-            <CopyImageButton target={captureRef} filename={`checkup-${view.date}.png`} />
+            <ShareImageButton target={captureRef} filename={`checkup-${view.date}.png`} version={JSON.stringify(view)} />
           </div>
         </>
       )}

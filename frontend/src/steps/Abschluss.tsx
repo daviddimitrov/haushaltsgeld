@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 
 import { accountLabel, type Api, type CloseView, type State } from "../api";
 import { eur, monthLabel, shiftMonth, signed } from "../format";
-import { AmountInput, Banner, Bar, CopyImageButton, Money, PageHead, SectionHead, useAsync } from "../ui";
+import { AmountInput, Banner, Bar, ShareImageButton, Money, PageHead, SectionHead, useAsync } from "../ui";
 import { Bullets, DeltaList, GoalBars, RestTiles } from "./Parts";
 import { ContractsEditor } from "./ContractsEditor";
 import { Documents } from "./Documents";
@@ -549,7 +549,7 @@ function MonthCheckUp({ view, done }: StepProps) {
       {/* Abstand, damit der Screenshot für Judith ohne den Button auskommt */}
       <div className="checkup-gap" />
       <div className="actions">
-        <CopyImageButton target={captureRef} filename={`abschluss-${view.month}.png`} />
+        <ShareImageButton target={captureRef} filename={`abschluss-${view.month}.png`} version={JSON.stringify([view.result, view.delta, view.goals, view.abos, view.planned_budget])} />
       </div>
       <DoneButton onDone={done} label="Abschluss fertig" />
     </>

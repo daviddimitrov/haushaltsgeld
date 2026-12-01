@@ -1,7 +1,7 @@
-import { useState, type ReactNode, type RefObject } from "react";
+import { useEffect, useState, type ReactNode, type RefObject } from "react";
 
 import { eur, parseAmount } from "./format";
-import { copyNodeAsImage } from "./snapshot";
+import { renderImage, shareImage } from "./snapshot";
 
 export function AmountInput(props: {
   label: string;
@@ -121,26 +121,38 @@ export function useAsync() {
   return { busy, error, run };
 }
 
-/** Knopf, der einen Bereich als Bild kopiert (Screenshot für Judith). */
-export function CopyImageButton({ target, filename }: { target: RefObject<HTMLElement | null>; filename: string }) {
-  const [state, setState] = useState<"idle" | "busy" | "copied" | "shared" | "downloaded" | "error">("idle");
-  const label = { idle: "Bild kopieren", busy: "Erstelle …", copied: "Kopiert", shared: "Geteilt", downloaded: "Gespeichert", error: "Fehlgeschlagen" }[state];
+/**
+ * Teilen-Knopf: rendert den Bereich vorab als Bild und öffnet beim Tippen das Teilen-Menü (Telegram usw.).
+ * version ändert sich, wenn sich der Inhalt ändert; dann wird neu gerendert.
+ */
+export function ShareImageButton({ target, filename, version }: { target: RefObject<HTMLElement | null>; filename: string; version: string }) {
+  const [file, setFile] = useState<File | null>(null);
+  const [state, setState] = useState<"idle" | "shared" | "copied" | "downloaded" | "error">("idle");
+
+  useEffect(() => {
+    setFile(null);
+    const timer = setTimeout(() => {
+      if (target.current) renderImage(target.current, filename).then(setFile, () => setState("error"));
+    }, 300);
+    return () => clearTimeout(timer);
+  }, [target, filename, version]);
+
+  const label = file === null ? "Bild wird erstellt …" : { idle: "Teilen", shared: "Geteilt", copied: "Kopiert", downloaded: "Gespeichert", error: "Fehlgeschlagen" }[state];
   return (
     <button
       type="button"
-      className="btn"
-      disabled={state === "busy"}
+      className="btn primary"
+      disabled={file === null}
       onClick={() => {
-        if (!target.current) return;
-        setState("busy");
-        // Direkt im Klick aufrufen: Safari erlaubt das Kopieren nur innerhalb der Nutzeraktion.
-        copyNodeAsImage(target.current, filename)
-          .then((result) => setState(result))
+        if (!file) return;
+        // Direkt im Klick, ohne vorheriges await: sonst blockiert Safari das Teilen-Menü.
+        shareImage(file)
+          .then((result) => setState(result === "cancelled" ? "idle" : result))
           .catch(() => setState("error"))
           .finally(() => setTimeout(() => setState("idle"), 2500));
       }}
     >
-      <i className={`bi ${state === "copied" ? "bi-check-lg" : "bi-clipboard"}`} /> {label}
+      <i className="bi bi-box-arrow-up" /> {label}
     </button>
   );
 }
