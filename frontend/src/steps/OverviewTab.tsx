@@ -106,25 +106,17 @@ export function OverviewTab({ api, onGo }: { api: Api; onGo: (target: Target) =>
         </>
       )}
 
-      <DebtSummaryList debts={debts} onManage={() => onGo("aussenstaende")} />
+      <DebtSummaryList debts={debts} />
     </>
   );
 }
 
 /** Nur Anzeige der offenen Außenstände; eintragen und abhaken auf der eigenen Seite. */
-function DebtSummaryList({ debts, onManage }: { debts: Debt[]; onManage: () => void }) {
+function DebtSummaryList({ debts }: { debts: Debt[] }) {
   const open = debts.filter((d) => !d.settled);
   return (
     <>
-      <SectionHead
-        extra={
-          <button type="button" className="link-btn" onClick={onManage}>
-            {open.length} offen · verwalten
-          </button>
-        }
-      >
-        Außenstände
-      </SectionHead>
+      <SectionHead>Außenstände</SectionHead>
       <div className="list">
         {open.length === 0 && <div className="empty">Nichts offen.</div>}
         {open.map((d) => (

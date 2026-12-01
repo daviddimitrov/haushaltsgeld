@@ -213,7 +213,8 @@ def overview_view(state: dict[str, Any], today: date) -> dict[str, Any]:
     elif today.day >= 12 and (checkup is None or date.fromisoformat(checkup["date"]).day < 10):
         action = {"kind": "check_up", "month": current}
     else:
-        action = {"kind": "none", "month": current}
+        # Erledigt bezieht sich auf den zuletzt abgeschlossenen Monat.
+        action = {"kind": "none", "month": to_close}
 
     return {
         "today": today.isoformat(),

@@ -228,7 +228,7 @@ def test_overview_and_saved_check_up(repo, monkeypatch):
     assert view["date"] == "2026-12-15"
     _, ov = call(repo, "GET", "/api/overview")
     assert ov["check_up"]["days_left"] == 17
-    assert ov["action"]["kind"] == "none"
+    assert ov["action"] == {"kind": "none", "month": "2026-11"}
 
 
 def test_close_view_uses_income_of_planned_month(repo):

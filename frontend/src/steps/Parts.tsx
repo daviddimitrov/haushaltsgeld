@@ -57,7 +57,8 @@ export function RestTiles({ lines, monthShare }: { lines: RestLine[]; monthShare
 
 /** Deltas je Konto. Ein neu eröffnetes Konto zählt mit seinem ganzen Stand als Δ. */
 export function DeltaList({ deltas, balances = {} }: { deltas: Record<string, number>; balances?: Record<string, number> }) {
-  const accounts = ["etf", "hohe_kante", "urlaub", "quatschgeld", "elternzeit", "giro"].filter(
+  // Giro schwankt zu stark und irritiert im Check Up, deshalb nicht dabei.
+  const accounts = ["etf", "hohe_kante", "urlaub", "quatschgeld", "elternzeit"].filter(
     (a) => deltas[a] !== undefined || balances[a] !== undefined,
   );
   return (
