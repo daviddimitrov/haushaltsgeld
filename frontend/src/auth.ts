@@ -15,9 +15,10 @@ interface Tokens {
 const TOKEN_KEY = "hh.tokens";
 const VERIFIER_KEY = "hh.pkce";
 
+// localStorage statt sessionStorage: als App auf dem Homescreen bleibt man sonst nicht angemeldet.
 function storage(): Storage | null {
   try {
-    return window.sessionStorage;
+    return window.localStorage;
   } catch {
     return null;
   }

@@ -18,7 +18,7 @@ let replaceState: ReturnType<typeof vi.fn>;
 function setUrl(href: string) {
   const url = new URL(href);
   vi.stubGlobal("window", {
-    sessionStorage: store,
+    localStorage: store,
     location: { href, origin: url.origin, assign },
     history: { replaceState },
   });

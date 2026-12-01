@@ -25,7 +25,10 @@ export function App({ api, config }: { api: Api; config: AppConfig }) {
   return (
     <div className="app">
       <aside className="sidebar">
-        <div className="brand">Haushaltsgeld</div>
+        <div className="brand">
+          <img src="/logo-64.png" alt="" width="18" height="18" />
+          Haushaltsgeld
+        </div>
         <nav className="side-nav">
           {VIEWS.map((v) => (
             <button key={v.key} type="button" className={`side-link ${view === v.key ? "active" : ""}`} onClick={() => setView(v.key)}>
