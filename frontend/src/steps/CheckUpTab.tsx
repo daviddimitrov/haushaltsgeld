@@ -1,8 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import type { Api, CheckUpView } from "../api";
 import { eur, monthLabel, percent } from "../format";
-import { AmountInput, PageHead, useAsync } from "../ui";
+import { AmountInput, CopyImageButton, PageHead, useAsync } from "../ui";
 import { Bullets, RestTiles } from "./Parts";
 
 /** Zwischenstand im laufenden Monat: müssen wir bremsen? Wird gespeichert und auf der Übersicht gezeigt. */
@@ -11,6 +11,7 @@ export function CheckUpTab({ api }: { api: Api }) {
   const [fun, setFun] = useState<number | null>(null);
   const [view, setView] = useState<CheckUpView | null>(null);
   const { busy, error, run } = useAsync();
+  const captureRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     void run(async () => setView((await api.overview()).check_up));
@@ -42,6 +43,10 @@ export function CheckUpTab({ api }: { api: Api }) {
 
       {view && (
         <>
+          <div ref={captureRef} className="capture">
+          <div className="checkup-title">
+            Check Up {monthLabel(view.month)} <span className="mono muted small">· {new Date(view.date).toLocaleDateString("de-DE")} · noch {view.days_left} Tage</span>
+          </div>
           <RestTiles
             monthShare={view.month_share_left}
             lines={view.lines.map((l) => ({ name: l.name, rest: l.rest, budget: l.budget, perDay: l.per_day, ok: l.on_track }))}
@@ -56,6 +61,10 @@ export function CheckUpTab({ api }: { api: Api }) {
               "Der Strich im Balken zeigt, wie viel vom Monat noch übrig ist",
             ]}
           />
+          </div>
+          <div className="actions">
+            <CopyImageButton target={captureRef} filename={`checkup-${view.date}.png`} />
+          </div>
         </>
       )}
     </>

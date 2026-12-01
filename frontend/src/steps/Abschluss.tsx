@@ -1,8 +1,8 @@
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 import { accountLabel, type Api, type CloseView, type State } from "../api";
 import { eur, monthLabel, shiftMonth, signed } from "../format";
-import { AmountInput, Banner, Bar, Money, PageHead, SectionHead, useAsync } from "../ui";
+import { AmountInput, Banner, Bar, CopyImageButton, Money, PageHead, SectionHead, useAsync } from "../ui";
 import { Bullets, DeltaList, GoalBars, RestTiles } from "./Parts";
 import { ContractsEditor } from "./ContractsEditor";
 import { Documents } from "./Documents";
@@ -494,12 +494,14 @@ export function spendingVerdict(bilanz: number, budget: number): { text: string;
 }
 
 function MonthCheckUp({ view, done }: StepProps) {
+  const captureRef = useRef<HTMLDivElement>(null);
   const r = view.result;
   if (!r || !view.budget) return <p>Erst die Ausgaben eintragen.</p>;
   const b = view.budget;
   const transfers = Object.entries(r.transfers);
   return (
     <>
+      <div ref={captureRef} className="capture">
       <div className="checkup-title">Abschluss {monthLabel(view.month)}</div>
       {(() => {
         const verdict = spendingVerdict(r.bilanz, b.life + b.fun);
@@ -543,8 +545,12 @@ function MonthCheckUp({ view, done }: StepProps) {
           view.delta && `Vermögen ${eur(view.delta.alles, true)} (${signed(view.delta.deltas.alles)})`,
         ]}
       />
+      </div>
       {/* Abstand, damit der Screenshot für Judith ohne den Button auskommt */}
       <div className="checkup-gap" />
+      <div className="actions">
+        <CopyImageButton target={captureRef} filename={`abschluss-${view.month}.png`} />
+      </div>
       <DoneButton onDone={done} label="Abschluss fertig" />
     </>
   );

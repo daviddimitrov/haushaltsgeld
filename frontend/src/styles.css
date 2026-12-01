@@ -488,3 +488,7 @@ a { color: var(--accent); text-decoration: none; }
 .abo-check .btn { height: 32px; padding: 0 10px; font-size: 12px; }
 .checkup-title { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 4px; }
 .checkup-gap { height: 56px; }
+/* Bereich, der als Bild kopiert wird: eigener Hintergrund und Rand, damit das Bild für sich steht */
+.capture { padding: 14px; margin: -14px; }
+.banner-icon { flex: none; color: var(--accent); }
+.banner.warn .banner-icon { color: var(--overdue); }
