@@ -45,7 +45,8 @@ export function CheckUpTab({ api }: { api: Api }) {
         <>
           <div ref={captureRef} className="capture">
           <div className="checkup-title">
-            Check Up {monthLabel(view.month)} <span className="mono muted small">· {new Date(view.date).toLocaleDateString("de-DE")} · noch {view.days_left} Tage</span>
+            Check Up {monthLabel(view.month).split(" ")[0]}{" "}
+            <span className="mono muted small nowrap">· noch {view.days_left} Tage</span>
           </div>
           <RestTiles
             monthShare={view.month_share_left}
@@ -58,7 +59,6 @@ export function CheckUpTab({ api }: { api: Api }) {
                 : `Bremsen: ${percent(view.lines[2].share_left)} vom Budget übrig, aber ${percent(view.month_share_left)} vom Monat`,
               `Bis Monatsende höchstens ${eur(view.lines[2].per_day, true)} pro Tag`,
               ...view.lines.slice(0, 2).filter((l) => !l.on_track).map((l) => `${l.name} liegt hinter dem Plan`),
-              "Der Strich im Balken zeigt, wie viel vom Monat noch übrig ist",
             ]}
           />
           </div>

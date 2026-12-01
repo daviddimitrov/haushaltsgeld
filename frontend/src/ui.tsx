@@ -141,7 +141,7 @@ export function ShareImageButton({ target, filename, version }: { target: RefObj
   return (
     <button
       type="button"
-      className="btn primary"
+      className="btn share"
       disabled={file === null}
       onClick={() => {
         if (!file) return;

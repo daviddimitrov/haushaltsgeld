@@ -169,11 +169,22 @@ function StepBody(props: StepProps & { stepKey: string }) {
   }
 }
 
-function DoneButton({ onDone, disabled, label = "Erledigt" }: { onDone: () => Promise<void>; disabled?: boolean; label?: string }) {
+function DoneButton({
+  onDone,
+  disabled,
+  label = "Erledigt",
+  extra,
+}: {
+  onDone: () => Promise<void>;
+  disabled?: boolean;
+  label?: string;
+  extra?: ReactNode;
+}) {
   const { busy, error, run } = useAsync();
   return (
     <div className="actions">
       {error && <span className="error small">{error}</span>}
+      {extra}
       <button type="button" className="btn primary" disabled={busy || disabled} onClick={() => void run(onDone)}>
         <i className="bi bi-check-lg" /> {label}
       </button>
@@ -546,12 +557,17 @@ function MonthCheckUp({ view, done }: StepProps) {
         ]}
       />
       </div>
-      {/* Abstand, damit der Screenshot für Judith ohne den Button auskommt */}
-      <div className="checkup-gap" />
-      <div className="actions">
-        <ShareImageButton target={captureRef} filename={`abschluss-${view.month}.png`} version={JSON.stringify([view.result, view.delta, view.goals, view.abos, view.planned_budget])} />
-      </div>
-      <DoneButton onDone={done} label="Abschluss fertig" />
+      <DoneButton
+        onDone={done}
+        label="Abschluss fertig"
+        extra={
+          <ShareImageButton
+            target={captureRef}
+            filename={`abschluss-${view.month}.png`}
+            version={JSON.stringify([view.result, view.delta, view.goals, view.abos, view.planned_budget])}
+          />
+        }
+      />
     </>
   );
 }
