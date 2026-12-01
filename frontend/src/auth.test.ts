@@ -62,6 +62,15 @@ describe("auth", () => {
     expect(userEmail()).toBe("d@x");
   });
 
+  it("restarts login once when the code exchange fails", async () => {
+    setUrl("https://app.example/?code=stale");
+    vi.stubGlobal("fetch", vi.fn(async () => ({ ok: false, status: 400, json: async () => ({ error: "invalid_grant" }) })));
+    await handleRedirect(config);
+    expect(assign).toHaveBeenCalledTimes(1);
+    setUrl("https://app.example/?code=stale2");
+    await expect(handleRedirect(config)).rejects.toThrow("Login fehlgeschlagen (400: invalid_grant)");
+  });
+
   it("does nothing without code", async () => {
     const fetch = vi.fn();
     vi.stubGlobal("fetch", fetch);

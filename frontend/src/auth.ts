@@ -14,6 +14,7 @@ interface Tokens {
 
 const TOKEN_KEY = "hh.tokens";
 const VERIFIER_KEY = "hh.pkce";
+const RETRY_KEY = "hh.retry";
 
 // localStorage statt sessionStorage: als App auf dem Homescreen bleibt man sonst nicht angemeldet.
 function storage(): Storage | null {
@@ -89,7 +90,10 @@ async function tokenRequest(config: AppConfig, body: Record<string, string>): Pr
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({ client_id: config.userPoolClientId, ...body }),
   });
-  if (!res.ok) throw new Error(`Login fehlgeschlagen (${res.status})`);
+  if (!res.ok) {
+    const detail = await res.json().catch(() => ({}));
+    throw new Error(`Login fehlgeschlagen (${res.status}${detail.error ? `: ${detail.error}` : ""})`);
+  }
   const data = await res.json();
   return { ...data, expires_at: Date.now() + data.expires_in * 1000 };
 }
@@ -100,14 +104,20 @@ export async function handleRedirect(config: AppConfig): Promise<void> {
   const code = url.searchParams.get("code");
   if (!code) return;
   const verifier = storage()?.getItem(VERIFIER_KEY) ?? "";
+  storage()?.removeItem(VERIFIER_KEY);
   window.history.replaceState({}, "", url.pathname);
-  const tokens = await tokenRequest(config, {
-    grant_type: "authorization_code",
-    code,
-    redirect_uri: redirectUri(),
-    code_verifier: verifier,
-  });
-  writeTokens(tokens);
+  try {
+    writeTokens(
+      await tokenRequest(config, { grant_type: "authorization_code", code, redirect_uri: redirectUri(), code_verifier: verifier }),
+    );
+    storage()?.removeItem(RETRY_KEY);
+  } catch (err) {
+    // Code passt nicht (z. B. alter Login-Versuch aus einer früheren Version): einmal frisch anmelden.
+    const last = Number(storage()?.getItem(RETRY_KEY) ?? 0);
+    if (Date.now() - last < 60_000) throw err;
+    storage()?.setItem(RETRY_KEY, String(Date.now()));
+    await login(config);
+  }
 }
 
 export async function accessToken(config: AppConfig): Promise<string | null> {
