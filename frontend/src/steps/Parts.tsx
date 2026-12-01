@@ -55,17 +55,28 @@ export function RestTiles({ lines, monthShare }: { lines: RestLine[]; monthShare
   );
 }
 
-export function DeltaList({ deltas }: { deltas: Record<string, number> }) {
-  const accounts = ["etf", "hohe_kante", "urlaub", "quatschgeld", "elternzeit", "giro"].filter((a) => deltas[a] !== undefined);
+/** Deltas je Konto. Konten ohne Vormonat (z. B. neu eröffnet) erscheinen mit Stand und „neu“. */
+export function DeltaList({ deltas, balances = {} }: { deltas: Record<string, number>; balances?: Record<string, number> }) {
+  const accounts = ["etf", "hohe_kante", "urlaub", "quatschgeld", "elternzeit", "giro"].filter(
+    (a) => deltas[a] !== undefined || balances[a] !== undefined,
+  );
   return (
     <div className="deltas">
-      {accounts.map((a) => (
-        <div key={a} className="delta-row">
-          <span>Δ {accountLabel(a)}</span>
-          <span className={`mono ${deltas[a] < 0 ? "neg" : ""}`}>{signed(deltas[a])}</span>
-          <Dot ok={deltas[a] >= 0} />
-        </div>
-      ))}
+      {accounts.map((a) =>
+        deltas[a] === undefined ? (
+          <div key={a} className="delta-row">
+            <span>{accountLabel(a)}</span>
+            <span className="mono">{eur(balances[a], true)} · neu</span>
+            <Dot ok />
+          </div>
+        ) : (
+          <div key={a} className="delta-row">
+            <span>Δ {accountLabel(a)}</span>
+            <span className={`mono ${deltas[a] < 0 ? "neg" : ""}`}>{signed(deltas[a])}</span>
+            <Dot ok={deltas[a] >= 0} />
+          </div>
+        ),
+      )}
     </div>
   );
 }

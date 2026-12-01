@@ -53,16 +53,7 @@ export function SettingsTab({ api, config }: { api: Api; config: AppConfig }) {
       <SonderpostenEditor items={settings.sonderposten} onChange={(sonderposten) => update({ sonderposten })} />
 
       <SectionHead>Sparziele</SectionHead>
-      <div className="grid3">
-        {settings.goals.map((g, i) => (
-          <AmountInput
-            key={g.name}
-            label={`${accountLabel(g.account)} · ${g.name}`}
-            value={g.amount}
-            onChange={(v) => update({ goals: settings.goals.map((x, j) => (j === i ? { ...x, amount: v ?? 0 } : x)) })}
-          />
-        ))}
-      </div>
+      <GoalsEditor items={settings.goals} onChange={(goals) => update({ goals })} />
 
       <SectionHead>Aufteilung der Überschüsse</SectionHead>
       <table className="kv">
@@ -196,6 +187,44 @@ function IncomeEditor({ lines, onChange }: { lines: IncomeLine[]; onChange: (lin
       <div className="actions start">
         <button type="button" className="btn" onClick={() => onChange([...lines, { person: "", kind: "lohn", amount: 0, valid_from: shiftMonth(monthToClose(new Date()), 1) }])}>
           <i className="bi bi-plus-lg" /> Einkunft
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const GOAL_ACCOUNTS = ["quatschgeld", "urlaub", "elternzeit"];
+
+/** Sachen, auf die wir sparen: Name, Preis und auf welchem Konto. */
+function GoalsEditor({ items, onChange }: { items: Settings["goals"]; onChange: (items: Settings["goals"]) => void }) {
+  const set = (i: number, patch: Partial<Settings["goals"][number]>) => onChange(items.map((x, j) => (j === i ? { ...x, ...patch } : x)));
+  return (
+    <div className="list">
+      {items.length === 0 && <div className="empty">Noch kein Sparziel.</div>}
+      {items.map((item, i) => (
+        <div className="edit-row goal-row" key={i}>
+          <input className="inline-input" aria-label="Wofür" placeholder="Wofür" value={item.name} onChange={(e) => set(i, { name: e.target.value })} />
+          <select className="inline-input" aria-label="Konto" value={item.account} onChange={(e) => set(i, { account: e.target.value })}>
+            {[...new Set([...GOAL_ACCOUNTS, item.account])].map((a) => (
+              <option key={a} value={a}>
+                {accountLabel(a)}
+              </option>
+            ))}
+          </select>
+          <NumberInput label="Preis" value={item.amount} onChange={(amount) => set(i, { amount })} />
+          <button
+            type="button"
+            className="icon-btn small"
+            aria-label="entfernen"
+            onClick={() => window.confirm(`„${item.name}“ entfernen?`) && onChange(items.filter((_, j) => j !== i))}
+          >
+            <i className="bi bi-trash" />
+          </button>
+        </div>
+      ))}
+      <div className="actions start">
+        <button type="button" className="btn" onClick={() => onChange([...items, { account: "quatschgeld", name: "", amount: 0 }])}>
+          <i className="bi bi-plus-lg" /> Sparziel
         </button>
       </div>
     </div>

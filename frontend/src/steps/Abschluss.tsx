@@ -453,7 +453,7 @@ function MonthCheckUp({ view, done }: StepProps) {
           { name: "Total", rest: r.bilanz, budget: b.life + b.fun, ok: r.bilanz >= 0 },
         ]}
       />
-      {view.delta && <DeltaList deltas={view.delta.deltas} />}
+      {view.delta && <DeltaList deltas={view.delta.deltas} balances={view.delta.balances} />}
       <GoalBars goals={view.goals} />
       <Bullets
         items={[
