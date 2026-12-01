@@ -484,6 +484,15 @@ function DeltaLog(props: StepProps) {
 }
 
 // 9 ------------------------------------------------------------------------- //
+/** Einschätzung der Ausgaben, gemessen an der Bilanz im Verhältnis zum Gesamtbudget. */
+export function spendingVerdict(bilanz: number, budget: number): { text: string; warn: boolean } {
+  const share = budget ? bilanz / budget : 0;
+  if (share > 0.02) return { text: "Unter Budget, sehr gut gespart.", warn: false };
+  if (share >= -0.02) return { text: "Rund um die Budgetgrenze, alles okay.", warn: false };
+  if (share >= -0.1) return { text: "Leicht über Budget, nächsten Monat bitte sparsamer.", warn: true };
+  return { text: "Achtung, wir leben weit über Budget.", warn: true };
+}
+
 function MonthCheckUp({ view, done }: StepProps) {
   const r = view.result;
   if (!r || !view.budget) return <p>Erst die Ausgaben eintragen.</p>;
@@ -492,6 +501,14 @@ function MonthCheckUp({ view, done }: StepProps) {
   return (
     <>
       <div className="checkup-title">Abschluss {monthLabel(view.month)}</div>
+      {(() => {
+        const verdict = spendingVerdict(r.bilanz, b.life + b.fun);
+        return (
+          <Banner icon={verdict.warn ? "bi-exclamation-triangle" : "bi-check-circle"} warn={verdict.warn}>
+            {verdict.text}
+          </Banner>
+        );
+      })()}
       <RestTiles
         lines={[
           { name: "LIFE", rest: r.life_rest, budget: b.life, ok: r.life_rest >= 0 },
@@ -523,7 +540,6 @@ function MonthCheckUp({ view, done }: StepProps) {
             : `${eur(Math.abs(r.bilanz), true)} über Budget → nichts überwiesen`,
           view.planned_budget &&
             `Ab ${monthLabel(view.planned_for)}: LIFE ${eur(view.planned_budget.life, true)}, FUN ${eur(view.planned_budget.fun, true)}`,
-          ...view.goals.map((g) => (g.missing > 0 ? `${g.name}: noch ${eur(g.missing, true)}` : `${g.name}: voll`)),
           view.delta && `Vermögen ${eur(view.delta.alles, true)} (${signed(view.delta.deltas.alles)})`,
         ]}
       />
