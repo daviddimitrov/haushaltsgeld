@@ -17,6 +17,7 @@ from aws_cdk import aws_s3_deployment as s3deploy
 from constructs import Construct
 
 ROOT = Path(__file__).resolve().parents[2]
+COGNITO_PREFIX = "hhgeld-daviddimitrov"
 
 
 class HaushaltStack(Stack):
@@ -91,9 +92,10 @@ class HaushaltStack(Stack):
             password_policy=cognito.PasswordPolicy(min_length=12),
             removal_policy=RemovalPolicy.RETAIN,
         )
-        domain = user_pool.add_domain(
+        user_pool.add_domain(
             "Domain",
-            cognito_domain=cognito.CognitoDomainOptions(domain_prefix=f"haushaltsgeld-{self.account}"),
+            # Fest, weil das Frontend die Login-Domain im Code hat (frontend/src/auth.ts, AUTH_ORIGIN).
+            cognito_domain=cognito.CognitoDomainOptions(domain_prefix=COGNITO_PREFIX),
         )
         client = user_pool.add_client(
             "Web",
@@ -174,7 +176,6 @@ class HaushaltStack(Stack):
                     {
                         "region": self.region,
                         "userPoolClientId": client.user_pool_client_id,
-                        "authDomain": f"{domain.domain_name}.auth.{self.region}.amazoncognito.com",
                     },
                 ),
             ],

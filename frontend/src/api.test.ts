@@ -9,7 +9,7 @@ vi.mock("./auth", () => ({
 
 import * as auth from "./auth";
 
-const config = { region: "eu-central-1", userPoolClientId: "c", authDomain: "d" };
+const config = { region: "eu-central-1", userPoolClientId: "c" };
 
 function mockFetch(status: number, body: unknown) {
   const fn = vi.fn(async () => ({ ok: status < 400, status, json: async () => body }));

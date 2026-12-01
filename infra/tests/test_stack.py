@@ -1,7 +1,9 @@
+from pathlib import Path
+
 import aws_cdk as cdk
 from aws_cdk.assertions import Match, Template
 
-from stacks.haushalt_stack import HaushaltStack
+from stacks.haushalt_stack import COGNITO_PREFIX, HaushaltStack
 
 
 def template() -> Template:
@@ -45,3 +47,9 @@ def test_lambda_runtime():
     template().has_resource_properties(
         "AWS::Lambda::Function", {"Runtime": "python3.12", "Handler": "haushalt.api.handler"}
     )
+
+
+def test_cognito_domain_matches_frontend():
+    auth_ts = (Path(__file__).resolve().parents[2] / "frontend" / "src" / "auth.ts").read_text()
+    template().has_resource_properties("AWS::Cognito::UserPoolDomain", {"Domain": COGNITO_PREFIX})
+    assert f"https://{COGNITO_PREFIX}.auth.eu-central-1.amazoncognito.com" in auth_ts
