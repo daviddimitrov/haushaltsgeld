@@ -470,6 +470,7 @@ function MonthCheckUp({ view, done }: StepProps) {
             ))}
           </tbody>
         </table>
+        <div>
         <table className="kv">
           <thead><tr><th>Rest</th><th>Betrag</th><th>Anteil</th><th /></tr></thead>
           <tbody>
@@ -483,13 +484,31 @@ function MonthCheckUp({ view, done }: StepProps) {
             ))}
           </tbody>
         </table>
+        <table className="kv">
+          <thead><tr><th>Sparziel</th><th>Haben</th><th>Fehlt</th><th /></tr></thead>
+          <tbody>
+            {view.goals.map((g) => (
+              <tr key={g.account}>
+                <td>{g.name}</td>
+                <td>{eur(g.haben, true)}</td>
+                <td>{g.missing > 0 ? eur(g.missing, true) : "voll"}</td>
+                <td><Dot ok={g.missing <= 0} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        </div>
       </div>
       <p>
         {r.bilanz > 0
           ? `Überschuss ${eur(r.bilanz, true)}, verteilt auf ${Object.entries(r.transfers).map(([a, v]) => `${accountLabel(a)} ${eur(v, true)}`).join(", ")}.`
           : `${eur(Math.abs(r.bilanz), true)} über Budget, deshalb wird nichts überwiesen.`}{" "}
         {view.planned_budget && `Ab ${monthLabel(view.planned_for)}: LIFE ${eur(view.planned_budget.life, true)}, FUN ${eur(view.planned_budget.fun, true)}.`}{" "}
-        {hk && hk.missing > 0 && `Der Hohen Kante fehlen noch ${eur(hk.missing, true)}.`}
+        {hk && hk.missing > 0 && `Der Hohen Kante fehlen noch ${eur(hk.missing, true)}.`}{" "}
+        {view.goals
+          .filter((g) => g.account !== "hohe_kante")
+          .map((g) => (g.missing > 0 ? `Bis ${g.name} noch ${eur(g.missing, true)}.` : `${g.name} ist zusammengespart.`))
+          .join(" ")}
         {view.delta && ` Vermögen gesamt ${eur(view.delta.alles, true)} (${signed(view.delta.deltas.alles)}).`}
       </p>
       <DoneButton onDone={done} label="Abschluss fertig" />
