@@ -5,9 +5,10 @@ Description: >
   GitHub-Environment "production" heraus.
 
 Parameters:
-  Repository:
+  Subject:
     Type: String
-    Default: daviddimitrov/haushaltsgeld
+    # Neue Repos bekommen den Claim mit Owner- und Repo-ID: repo:<owner>@<id>/<repo>@<id>:environment:<env>
+    Default: repo:daviddimitrov@28340387/haushaltsgeld@1479491700:environment:production
   CreateOidcProvider:
     Type: String
     AllowedValues: ["true", "false"]
@@ -40,7 +41,7 @@ Resources:
             Condition:
               StringEquals:
                 token.actions.githubusercontent.com:aud: sts.amazonaws.com
-                token.actions.githubusercontent.com:sub: !Sub repo:${Repository}:environment:production
+                token.actions.githubusercontent.com:sub: !Ref Subject
       Policies:
         - PolicyName: assume-cdk-roles
           PolicyDocument:
