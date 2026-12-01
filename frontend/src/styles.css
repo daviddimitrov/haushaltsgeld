@@ -486,3 +486,5 @@ a { color: var(--accent); text-decoration: none; }
 .abo-check { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; align-items: center; min-height: 44px; border-bottom: 1px solid var(--border-soft); }
 .abo-check .name { padding: 0; }
 .abo-check .btn { height: 32px; padding: 0 10px; font-size: 12px; }
+.checkup-title { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 4px; }
+.checkup-gap { height: 56px; }

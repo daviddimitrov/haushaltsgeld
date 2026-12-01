@@ -491,6 +491,7 @@ function MonthCheckUp({ view, done }: StepProps) {
   const transfers = Object.entries(r.transfers);
   return (
     <>
+      <div className="checkup-title">Abschluss {monthLabel(view.month)}</div>
       <RestTiles
         lines={[
           { name: "LIFE", rest: r.life_rest, budget: b.life, ok: r.life_rest >= 0 },
@@ -526,6 +527,8 @@ function MonthCheckUp({ view, done }: StepProps) {
           view.delta && `Vermögen ${eur(view.delta.alles, true)} (${signed(view.delta.deltas.alles)})`,
         ]}
       />
+      {/* Abstand, damit der Screenshot für Judith ohne den Button auskommt */}
+      <div className="checkup-gap" />
       <DoneButton onDone={done} label="Abschluss fertig" />
     </>
   );
