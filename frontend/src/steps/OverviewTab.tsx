@@ -103,12 +103,11 @@ export function OverviewTab({ api, onGo }: { api: Api; onGo: (target: Target) =>
               {c.name} endet am {new Date(c.ends).toLocaleDateString("de-DE")}.
             </Banner>
           ))}
-          {view.abos.length > 0 && (
-            <Banner icon="bi-play-circle">
-              {view.abos.length} Abo{view.abos.length > 1 ? "s" : ""} laufen, zusammen {eur(view.abos.reduce((s, a) => s + a.monthly, 0), true)} / Monat:{" "}
-              {view.abos.map((a) => `${a.name} ${eur(a.monthly)}`).join(" · ")}
+          {view.abos.map((a) => (
+            <Banner key={a.id} icon="bi-play-circle" warn>
+              {a.name} läuft, {eur(a.monthly)} / Monat.
             </Banner>
-          )}
+          ))}
         </>
       )}
 
