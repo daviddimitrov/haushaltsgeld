@@ -9,7 +9,6 @@ import { DebtsTab } from "./steps/DebtsTab";
 import { HistoryTab } from "./steps/HistoryTab";
 import { OverviewTab } from "./steps/OverviewTab";
 import { SettingsTab } from "./steps/SettingsTab";
-import { Bar } from "./ui";
 
 const VIEWS = [
   { key: "start", label: "Start", icon: "bi-house" },
@@ -26,6 +25,8 @@ export function App({ api, config }: { api: Api; config: AppConfig }) {
   const [view, setView] = useState<View>("start");
   const [month, setMonth] = useState(() => monthToClose(new Date()));
   const [progress, setProgress] = useState<[number, number] | null>(null);
+  // Zähler nur zeigen, solange der Abschluss offen ist, und nur am Menüpunkt Abschluss.
+  const openSteps = progress && progress[0] < progress[1] ? progress : null;
   const [menuOpen, setMenuOpen] = useState(false);
   const go = (next: View) => {
     setView(next);
@@ -45,23 +46,14 @@ export function App({ api, config }: { api: Api; config: AppConfig }) {
             <button key={v.key} type="button" className={`side-link ${view === v.key ? "active" : ""}`} onClick={() => setView(v.key)}>
               <i className={`bi ${v.icon}`} />
               <span>{v.label}</span>
-              {v.key === "abschluss" && progress && (
+              {v.key === "abschluss" && openSteps && (
                 <span className="count mono">
-                  {progress[0]}/{progress[1]}
+                  {openSteps[0]}/{openSteps[1]}
                 </span>
               )}
             </button>
           ))}
         </nav>
-        {progress && (
-          <div className="side-summary">
-            <div className="label">Monatsabschluss</div>
-            <div className="value mono">
-              {progress[0]} von {progress[1]} erledigt
-            </div>
-            <Bar value={progress[0] / progress[1]} />
-          </div>
-        )}
         <button
           type="button"
           className={`side-link side-account ${view === "einstellungen" ? "active" : ""}`}
@@ -87,11 +79,6 @@ export function App({ api, config }: { api: Api; config: AppConfig }) {
             {current && <i className={`bi ${current.icon}`} />}
             {current?.label}
           </div>
-          {progress && (
-            <span className="count mono muted">
-              {progress[0]}/{progress[1]}
-            </span>
-          )}
         </header>
         {menuOpen && (
           <>
@@ -101,9 +88,9 @@ export function App({ api, config }: { api: Api; config: AppConfig }) {
                 <button key={v.key} type="button" className={`side-link ${view === v.key ? "active" : ""}`} onClick={() => go(v.key)}>
                   <i className={`bi ${v.icon}`} />
                   <span>{v.label}</span>
-                  {v.key === "abschluss" && progress && (
+                  {v.key === "abschluss" && openSteps && (
                     <span className="count mono">
-                      {progress[0]}/{progress[1]}
+                      {openSteps[0]}/{openSteps[1]}
                     </span>
                   )}
                 </button>
