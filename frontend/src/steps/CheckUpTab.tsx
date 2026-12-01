@@ -1,8 +1,8 @@
-import { useState } from "react";
+import { Fragment, useState } from "react";
 
 import type { Api, CheckUpView } from "../api";
 import { eur, monthLabel, percent } from "../format";
-import { AmountInput, Banner, Bar, PageHead, SectionHead, useAsync } from "../ui";
+import { AmountInput, Banner, Bar, Dot, PageHead, useAsync } from "../ui";
 
 /** Zwischenstand im laufenden Monat: müssen wir bremsen? */
 export function CheckUpTab({ api }: { api: Api }) {
@@ -33,24 +33,40 @@ export function CheckUpTab({ api }: { api: Api }) {
 
       {view && (
         <>
-          <SectionHead>Budget übrig vs. Monat übrig</SectionHead>
-          {view.lines.map((l) => (
-            <div key={l.name} style={{ marginBottom: 14 }}>
-              <div className="page-head" style={{ marginBottom: 6 }}>
-                <span>{l.name}</span>
-                <span className={`mono ${l.on_track ? "pos" : "neg"}`}>{eur(l.rest, true)}</span>
-                <span className="mono muted" style={{ marginLeft: "auto" }}>
-                  {eur(l.per_day, true)} / Tag · {percent(l.share_left)}
-                </span>
-              </div>
-              <Bar value={l.share_left} marker={view.month_share_left} over={!l.on_track} />
-            </div>
-          ))}
+          <table className="kv checkup-table">
+            <thead><tr><th /><th>Rest</th><th>Anteil</th><th /></tr></thead>
+            <tbody>
+              <tr>
+                <td>Tage Rest</td>
+                <td>{view.days_left}</td>
+                <td>{percent(view.month_share_left)}</td>
+                <td />
+              </tr>
+              {view.lines.map((l) => (
+                <Fragment key={l.name}>
+                  <tr className={l.name === "Total" ? "total" : ""}>
+                    <td>{l.name} Rest</td>
+                    <td className={l.rest < 0 ? "neg" : ""}>{eur(l.rest, true)}</td>
+                    <td>{percent(l.share_left)}</td>
+                    <td><Dot ok={l.on_track} /></td>
+                  </tr>
+                  <tr className="sub">
+                    <td>pro Tag</td>
+                    <td>{eur(l.per_day, true)}</td>
+                    <td colSpan={2}><Bar value={l.share_left} marker={view.month_share_left} over={!l.on_track} /></td>
+                  </tr>
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
           {view.lines[2].on_track ? (
-            <Banner icon="bi-check-circle">Ihr liegt im Plan. Der Strich zeigt, wie viel vom Monat noch übrig ist.</Banner>
+            <Banner icon="bi-check-circle">
+              Ihr liegt im Plan: {percent(view.lines[2].share_left)} vom Budget übrig bei {percent(view.month_share_left)} vom Monat.
+            </Banner>
           ) : (
             <Banner icon="bi-exclamation-triangle" warn>
-              Bremsen: höchstens {eur(view.lines[2].per_day, true)} pro Tag bis Monatsende.
+              Bremsen: {percent(view.lines[2].share_left)} vom Budget übrig, aber noch {percent(view.month_share_left)} vom Monat. Höchstens{" "}
+              {eur(view.lines[2].per_day, true)} pro Tag.
             </Banner>
           )}
         </>
