@@ -488,7 +488,7 @@ a { color: var(--accent); text-decoration: none; }
 .abo-check .btn { height: 32px; padding: 0 10px; font-size: 12px; }
 .checkup-title { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; margin: 2px 0 4px; }
 /* Bereich, der als Bild kopiert wird: eigener Hintergrund und Rand, damit das Bild für sich steht */
-/* Gleiches Hochformat für beide geteilten Bilder, egal wie breit die Seite ist */
+/* Bildbreite wie auf dem iPhone, auch auf breiten Bildschirmen */
 .capture { padding: 14px; margin: -14px; max-width: 339px; }
 .banner-icon { flex: none; color: var(--accent); }
 .banner.warn .banner-icon { color: var(--overdue); }

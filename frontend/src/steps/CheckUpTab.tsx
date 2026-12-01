@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 
 import type { Api, CheckUpView } from "../api";
-import { eur, monthLabel, percent } from "../format";
-import { AmountInput, ShareImageButton, PageHead, useAsync } from "../ui";
-import { Bullets, RestTiles } from "./Parts";
+import { midMonthVerdict } from "../verdict";
+import { monthLabel } from "../format";
+import { AmountInput, Banner, ShareImageButton, PageHead, useAsync } from "../ui";
+import { RestTiles } from "./Parts";
 
 /** Zwischenstand im laufenden Monat: müssen wir bremsen? Wird gespeichert und auf der Übersicht gezeigt. */
 export function CheckUpTab({ api }: { api: Api }) {
@@ -48,18 +49,17 @@ export function CheckUpTab({ api }: { api: Api }) {
             Check Up {monthLabel(view.month).split(" ")[0]}{" "}
             <span className="mono muted small nowrap">· noch {view.days_left} Tage</span>
           </div>
+          {(() => {
+            const v = midMonthVerdict(view);
+            return (
+              <Banner icon={v.warn ? "bi-exclamation-triangle" : "bi-check-circle"} warn={v.warn}>
+                {v.text}
+              </Banner>
+            );
+          })()}
           <RestTiles
             monthShare={view.month_share_left}
             lines={view.lines.map((l) => ({ name: l.name, rest: l.rest, budget: l.budget, perDay: l.per_day, ok: l.on_track }))}
-          />
-          <Bullets
-            items={[
-              view.lines[2].on_track
-                ? `Im Plan: ${percent(view.lines[2].share_left)} vom Budget übrig, ${percent(view.month_share_left)} vom Monat`
-                : `Bremsen: ${percent(view.lines[2].share_left)} vom Budget übrig, aber ${percent(view.month_share_left)} vom Monat`,
-              `Bis Monatsende höchstens ${eur(view.lines[2].per_day, true)} pro Tag`,
-              ...view.lines.slice(0, 2).filter((l) => !l.on_track).map((l) => `${l.name} liegt hinter dem Plan`),
-            ]}
           />
           </div>
           <div className="actions">

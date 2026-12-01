@@ -12,3 +12,23 @@ describe("spendingVerdict", () => {
     expect(spendingVerdict(0, 0).text).toMatch(/alles okay/);
   });
 });
+
+import { midMonthVerdict } from "./verdict";
+import type { CheckUpView } from "./api";
+
+const line = (name: string, on_track: boolean, share_left = 0.6, per_day = 50) => ({ name, budget: 1000, rest: 600, per_day, share_left, on_track });
+const view = (life: boolean, fun: boolean, total: boolean): CheckUpView => ({
+  month: "2026-12", date: "2026-12-15", days_left: 17, month_share_left: 0.55,
+  lines: [line("LIFE", life), line("FUN", fun), line("Total", total, 0.6, 65)],
+});
+
+describe("midMonthVerdict", () => {
+  it("rates the running month", () => {
+    const text = (v: CheckUpView) => midMonthVerdict(v).text.replace(/\u00a0/g, " ");
+    expect(text(view(true, true, true))).toBe("Im Plan: 60 % vom Budget übrig bei 55 % vom Monat.");
+    expect(midMonthVerdict(view(true, true, true)).warn).toBe(false);
+    expect(midMonthVerdict(view(true, false, true)).text).toBe("Insgesamt im Plan, aber FUN wird schneller ausgegeben als geplant.");
+    expect(text(view(false, false, false))).toBe("Bremsen: höchstens 65 € pro Tag bis Monatsende.");
+    expect(midMonthVerdict(view(false, false, false)).warn).toBe(true);
+  });
+});

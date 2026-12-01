@@ -2,21 +2,9 @@ import { domToBlob } from "modern-screenshot";
 
 export type ShareResult = "shared" | "cancelled" | "copied" | "downloaded";
 
-/** Alle geteilten Bilder im gleichen Hochformat 9:16; längere Inhalte werden nicht abgeschnitten. */
-const PORTRAIT = 16 / 9;
-
 /** Bereich als PNG-Datei rendern. Vorab aufrufen: Safari erlaubt Teilen nur direkt im Klick. */
 export async function renderImage(node: HTMLElement, filename: string): Promise<File> {
-  const width = node.offsetWidth;
-  const height = Math.max(node.offsetHeight, Math.round(width * PORTRAIT));
-  const blob = await domToBlob(node, {
-    scale: 3,
-    width,
-    height,
-    backgroundColor: "#0D0E10",
-    type: "image/png",
-    style: { minHeight: `${height}px` },
-  });
+  const blob = await domToBlob(node, { scale: 3, backgroundColor: "#0D0E10", type: "image/png" });
   return new File([blob], filename, { type: "image/png" });
 }
 
