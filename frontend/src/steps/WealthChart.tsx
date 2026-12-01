@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from "react";
 
-import { accountLabel } from "../api";
 import { compact, nearestIndex, niceTicks, SERIES, shortMonth, stack, trend } from "../charts";
 import { eur } from "../format";
 
@@ -8,36 +7,41 @@ const W = 360;
 const H = 220;
 const PAD = { top: 8, right: 4, bottom: 20, left: 32 };
 
+type LineId = "total" | "etf" | "hohe_kante";
+const LINES: { id: LineId; label: string; color: string }[] = [
+  { id: "total", label: "Gesamt", color: "#00a888" },
+  { id: "etf", label: "ETF", color: "#338ced" },
+  { id: "hohe_kante", label: "Hohe Kante", color: "#e76624" },
+];
+
 export function WealthChart({ rows, from }: { rows: { month: string; balances: Record<string, number> }[]; from: string }) {
   const [hover, setHover] = useState<number | null>(null);
   const [showTrend, setShowTrend] = useState(false);
   const svg = useRef<SVGSVGElement>(null);
 
-  const accounts = SERIES.filter((s) => rows.some((r) => r.balances[s.id] !== undefined));
+  // Gesamt über alle Konten; einzeln nur die langfristigen Töpfe (der Rest sind Durchlaufkonten).
   const points = useMemo(
     () =>
       stack(
         rows,
-        accounts.map((a) => a.id),
-      ).filter((p) => p.month >= from),
-    [rows, from, accounts],
+        SERIES.map((x) => x.id),
+      )
+        .filter((p) => p.month >= from)
+        .map((p) => ({ month: p.month, values: { total: p.total, etf: p.values.etf, hohe_kante: p.values.hohe_kante } })),
+    [rows, from],
   );
   if (points.length < 2) return <p className="muted">Zu wenig Daten.</p>;
 
-  const ticks = niceTicks(Math.max(...points.map((p) => p.total)));
+  const ticks = niceTicks(Math.max(...points.map((p) => p.values.total)));
   const top = ticks[ticks.length - 1];
   const iw = W - PAD.left - PAD.right;
   const ih = H - PAD.top - PAD.bottom;
   const xs = points.map((_, i) => PAD.left + (i / (points.length - 1)) * iw);
   const y = (v: number) => PAD.top + ih - (v / top) * ih;
 
-  const area = (id: string) => {
-    const upper = points.map((p, i) => `${xs[i]},${y(p.bands[id][1])}`);
-    const lower = points.map((p, i) => `${xs[i]},${y(p.bands[id][0])}`).reverse();
-    return `M${upper.join("L")}L${lower.join("L")}Z`;
-  };
-  const line = (id: string) => `M${points.map((p, i) => `${xs[i]},${y(p.bands[id][1])}`).join("L")}`;
-  const trendLine = trend(points.map((p) => p.total));
+  const line = (id: LineId) => `M${points.map((p, i) => `${xs[i]},${y(p.values[id])}`).join("L")}`;
+  const totalArea = `${line("total")}L${xs[xs.length - 1]},${y(0)}L${xs[0]},${y(0)}Z`;
+  const trendLine = trend(points.map((p) => p.values.total));
   const yearTicks = points
     .map((p, i) => ({ p, i }))
     .filter(({ p }) => p.month.endsWith("-01"))
@@ -53,10 +57,10 @@ export function WealthChart({ rows, from }: { rows: { month: string; balances: R
   return (
     <div className="chart">
       <div className="legend">
-        {[...accounts].reverse().map((a) => (
+        {LINES.map((a) => (
           <span key={a.id}>
             <i style={{ background: a.color }} />
-            {accountLabel(a.id)}
+            {a.label}
           </span>
         ))}
         <button type="button" className={`chip-btn ${showTrend ? "active" : ""}`} onClick={() => setShowTrend(!showTrend)}>
@@ -68,7 +72,7 @@ export function WealthChart({ rows, from }: { rows: { month: string; balances: R
           ref={svg}
           viewBox={`0 0 ${W} ${H}`}
           role="img"
-          aria-label="Vermögen je Konto über die Zeit"
+          aria-label="Gesamtvermögen, ETF und Hohe Kante über die Zeit"
           onPointerMove={onMove}
           onPointerDown={onMove}
           onPointerLeave={() => setHover(null)}
@@ -86,11 +90,9 @@ export function WealthChart({ rows, from }: { rows: { month: string; balances: R
               {p.month.slice(0, 4)}
             </text>
           ))}
-          {accounts.map((a) => (
-            <g key={a.id}>
-              <path d={area(a.id)} fill={a.color} fillOpacity={0.28} />
-              <path d={line(a.id)} stroke={a.color} strokeWidth={2} fill="none" strokeLinejoin="round" />
-            </g>
+          <path d={totalArea} fill={LINES[0].color} fillOpacity={0.12} />
+          {LINES.map((a) => (
+            <path key={a.id} d={line(a.id)} stroke={a.color} strokeWidth={2} fill="none" strokeLinejoin="round" />
           ))}
           {showTrend && trendLine && (
             <line x1={xs[0]} x2={xs[xs.length - 1]} y1={y(trendLine[0])} y2={y(trendLine[1])} className="trend" />
@@ -98,8 +100,8 @@ export function WealthChart({ rows, from }: { rows: { month: string; balances: R
           {h && hover !== null && (
             <g>
               <line x1={xs[hover]} x2={xs[hover]} y1={PAD.top} y2={PAD.top + ih} className="crosshair" />
-              {accounts.map((a) => (
-                <circle key={a.id} cx={xs[hover]} cy={y(h.bands[a.id][1])} r={3.5} fill={a.color} className="dot-ring" />
+              {LINES.map((a) => (
+                <circle key={a.id} cx={xs[hover]} cy={y(h.values[a.id])} r={3.5} fill={a.color} className="dot-ring" />
               ))}
             </g>
           )}
@@ -108,13 +110,12 @@ export function WealthChart({ rows, from }: { rows: { month: string; balances: R
           <div className={`tooltip ${hover > points.length / 2 ? "left" : ""}`} style={{ left: `${(xs[hover] / W) * 100}%` }}>
             <div className="tooltip-head">
               <span>{shortMonth(h.month)}</span>
-              <span className="mono">{eur(h.total, true)}</span>
             </div>
-            {[...accounts].reverse().map((a) => (
+            {LINES.map((a) => (
               <div key={a.id} className="tooltip-row">
                 <span>
                   <i style={{ background: a.color }} />
-                  {accountLabel(a.id)}
+                  {a.label}
                 </span>
                 <span className="mono">{eur(h.values[a.id], true)}</span>
               </div>

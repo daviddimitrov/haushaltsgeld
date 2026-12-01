@@ -5,7 +5,7 @@ import { eur, monthLabel, percent, signed } from "../format";
 import { Banner, PageHead, SectionHead, useAsync } from "../ui";
 import { GoalBars, RestTiles, Tile } from "./Parts";
 
-export type Target = "abschluss" | "checkup" | "aussenstaende";
+export type Target = "abschluss" | "checkup" | "aussenstaende" | "jahr";
 
 export function OverviewTab({ api, onGo }: { api: Api; onGo: (target: Target) => void }) {
   const [view, setView] = useState<Overview | null>(null);
@@ -59,6 +59,16 @@ export function OverviewTab({ api, onGo }: { api: Api; onGo: (target: Target) =>
         </button>
       )}
       {a.kind === "none" && <Banner icon="bi-check-circle">Alles erledigt für {monthLabel(a.month)}.</Banner>}
+      {view.year_review && (
+        <button type="button" className="action-card year-card" onClick={() => onGo("jahr")}>
+          <i className="bi bi-stars" />
+          <span>
+            <strong>Jahresrückblick {view.year_review} ist da</strong>
+            <span className="muted"> · Euer Jahr in Zahlen</span>
+          </span>
+          <i className="bi bi-chevron-right" />
+        </button>
+      )}
 
       <div className="tiles">
         <Tile

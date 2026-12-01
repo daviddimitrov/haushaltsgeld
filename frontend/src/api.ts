@@ -84,6 +84,7 @@ export interface YearView {
   total_bilanz: number;
   transferred: number;
   in_budget: number;
+  streak: number;
   best: MonthResult | null;
   worst: MonthResult | null;
   avg_life: number | null;
@@ -91,16 +92,16 @@ export interface YearView {
   wealth_start: number | null;
   wealth_end: number | null;
   wealth_plus: number | null;
+  prev_wealth_plus: number | null;
   hohe_kante_plus: number | null;
   etf_plus: number | null;
-  abos_year: number;
-  abos: { name: string; year: number }[];
   results: MonthResult[];
 }
 
 export interface Overview {
   today: string;
   action: { kind: "close" | "check_up" | "none"; month: string; done?: number; total?: number };
+  year_review?: string | null;
   income_total: number;
   fixed_costs: number;
   budget: Budget | null;

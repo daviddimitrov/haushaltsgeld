@@ -234,10 +234,13 @@ def overview_view(state: dict[str, Any], today: date) -> dict[str, Any]:
     else:
         # Erledigt bezieht sich auf den zuletzt abgeschlossenen Monat.
         action = {"kind": "none", "month": to_close}
+    # Nach dem Dezember-Abschluss ist der Jahresrückblick fertig (wird im Januar angezeigt).
+    year_review = to_close[:4] if to_close.endswith("-12") and done == len(STEPS) else None
 
     return {
         "today": today.isoformat(),
         "action": action,
+        "year_review": year_review,
         "income_total": settings.income_total,
         "fixed_costs": fixed,
         "budget": _budget_json(budget),
@@ -284,18 +287,29 @@ def _month_results(state: dict[str, Any]) -> list[dict[str, Any]]:
     return rows
 
 
+def _year_span(rows: list[domain.DeltaRow], year: str) -> tuple[domain.DeltaRow | None, domain.DeltaRow | None]:
+    """Letzter Stand vor dem Jahr (sonst erster im Jahr) und letzter Stand im Jahr."""
+    before = [r for r in rows if r.period < f"{year}-01"]
+    within = [r for r in rows if r.period.startswith(year)]
+    start = before[-1] if before else (within[0] if within else None)
+    return start, (within[-1] if within else None)
+
+
+def _longest_streak(flags: list[bool]) -> int:
+    best = run = 0
+    for ok in flags:
+        run = run + 1 if ok else 0
+        best = max(best, run)
+    return best
+
+
 def year_view(state: dict[str, Any], year: str, today: date) -> dict[str, Any]:
     results = [r for r in _month_results(state) if r["month"].startswith(year)]
     history = {m: balances_of(r) for m, r in state["months"].items() if r.get("balances")}
     rows = domain.delta_log(history)
-    before = [r for r in rows if r.period < f"{year}-01"]
-    within = [r for r in rows if r.period.startswith(year)]
-    start = before[-1] if before else (within[0] if within else None)
-    end = within[-1] if within else None
-
-    contracts = [to_contract(c) for c in state["contracts"]]
-    settings = to_settings(state["settings"]).for_month(this_month(today))
-    abos = [(c.name, domain.money(c.monthly(settings.income_total) * 12)) for c in domain.active_abos(contracts)]
+    start, end = _year_span(rows, year)
+    prev_start, prev_end = _year_span(rows, str(int(year) - 1))
+    in_budget = [bool(r["budget_total"]) and r["bilanz"] / r["budget_total"] >= Decimal("-0.02") for r in results]
 
     def account_growth(account: str) -> Decimal | None:
         if not start or not end or account not in end.balances:
@@ -321,9 +335,8 @@ def year_view(state: dict[str, Any], year: str, today: date) -> dict[str, Any]:
         "partial": year == str(today.year),
         "total_bilanz": total_bilanz,
         "transferred": domain.money(sum((r["bilanz"] for r in results if r["bilanz"] > 0), domain.ZERO)),
-        "in_budget": sum(
-            1 for r in results if r["budget_total"] and r["bilanz"] / r["budget_total"] >= Decimal("-0.02")
-        ),
+        "in_budget": sum(in_budget),
+        "streak": _longest_streak(in_budget),
         "best": max(results, key=lambda r: r["bilanz"]) if results else None,
         "worst": min(results, key=lambda r: r["bilanz"]) if results else None,
         "avg_life": avg_life,
@@ -331,10 +344,13 @@ def year_view(state: dict[str, Any], year: str, today: date) -> dict[str, Any]:
         "wealth_start": start.alles if start else None,
         "wealth_end": end.alles if end else None,
         "wealth_plus": domain.money(end.alles - start.alles) if start and end else None,
+        "prev_wealth_plus": (
+            domain.money(prev_end.alles - prev_start.alles)
+            if prev_start and prev_end and prev_start != prev_end
+            else None
+        ),
         "hohe_kante_plus": account_growth("hohe_kante"),
         "etf_plus": account_growth("etf"),
-        "abos_year": domain.money(sum((a for _, a in abos), domain.ZERO)),
-        "abos": [{"name": n, "year": a} for n, a in abos],
         "results": results,
     }
 

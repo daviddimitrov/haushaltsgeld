@@ -305,7 +305,8 @@ def test_stats_and_year(repo, monkeypatch):
     assert year["in_budget"] == 1
     assert year["wealth_plus"] == 1200
     assert year["hohe_kante_plus"] == 1000
-    assert year["abos_year"] == 120
+    assert year["streak"] == 1
+    assert "abos" not in year
     assert year["partial"] is True
     assert call(repo, "GET", "/api/year/26")[0] == 400
 
@@ -325,6 +326,30 @@ def test_stats_and_year(repo, monkeypatch):
     assert old["avg_life"] == 1000
 
     _, ov = call(repo, "GET", "/api/overview")
+    assert ov["year_review"] is None
     goal = ov["goals"][0]
     assert goal["account"] == "hohe_kante"
     assert goal["per_month"] is not None
+
+
+def test_year_review_notice_after_december(repo, monkeypatch):
+    seed(repo)
+
+    class January(date):
+        @classmethod
+        def today(cls):
+            return cls(2027, 1, 3)
+
+    monkeypatch.setattr(api, "date", January)
+    call(repo, "PUT", "/api/months/2025-12", {"balances": {"etf": 100}})
+    call(repo, "PUT", "/api/months/2026-12", {"balances": {"etf": 300}})
+    _, ov = call(repo, "GET", "/api/overview")
+    assert ov["year_review"] is None
+    call(repo, "PUT", "/api/months/2026-12", {"steps": {k: True for k, _ in api.STEPS}})
+    _, ov = call(repo, "GET", "/api/overview")
+    assert ov["year_review"] == "2026"
+    _, year = call(repo, "GET", "/api/year/2026")
+    assert year["wealth_plus"] == 200
+    assert year["prev_wealth_plus"] is None
+    _, nxt = call(repo, "GET", "/api/year/2027")
+    assert nxt["prev_wealth_plus"] == 200
