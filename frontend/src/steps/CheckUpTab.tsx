@@ -14,18 +14,26 @@ export function CheckUpTab({ api }: { api: Api }) {
   const { busy, error, run } = useAsync();
   const captureRef = useRef<HTMLDivElement>(null);
 
+  const [formKey, setFormKey] = useState(0);
+
   useEffect(() => {
-    void run(async () => setView((await api.overview()).check_up));
+    void run(async () => {
+      const saved = (await api.overview()).check_up;
+      setView(saved);
+      // Zuletzt eingetragene Restbeträge vorbelegen
+      if (saved) {
+        setLife(saved.lines[0].rest);
+        setFun(saved.lines[1].rest);
+        setFormKey((k) => k + 1);
+      }
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [api]);
 
   return (
     <>
-      <PageHead
-        title="Check Up"
-        meta={view ? `${monthLabel(view.month)} · noch ${view.days_left} Tage` : undefined}
-      />
-      <div className="grid2">
+      <PageHead title="Check Up" />
+      <div className="grid2" key={formKey}>
         <AmountInput label="LIFE Rest" value={life} onChange={setLife} />
         <AmountInput label="FUN Rest" value={fun} onChange={setFun} />
       </div>
