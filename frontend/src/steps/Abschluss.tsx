@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState, type ReactNode } from "react";
 
 import { accountLabel, type Api, type CloseView, type State } from "../api";
 import { eur, monthLabel, shiftMonth, signed } from "../format";
-import { AmountInput, Banner, Bar, Money, PageHead, useAsync } from "../ui";
+import { AmountInput, Banner, Bar, Money, PageHead, SectionHead, useAsync } from "../ui";
 import { Bullets, DeltaList, GoalBars, RestTiles } from "./Parts";
 import { ContractsEditor } from "./ContractsEditor";
 import { Documents } from "./Documents";
@@ -128,7 +128,12 @@ function StepChip({ stepKey, view }: { stepKey: string; view: CloseView }) {
   }
   if (stepKey === "spareinlagen" && hk && view.balances.hohe_kante !== undefined)
     chip = <span className="chip">{hk.missing > 0 ? `fehlt ${eur(hk.missing, true)}` : "voll"}</span>;
-  if (stepKey === "vertraege" && view.ending_soon.length > 0) chip = <span className="chip hot">{view.ending_soon.length} endet bald</span>;
+  if (stepKey === "vertraege") {
+    const unchecked = view.abos.filter((a) => !a.check).length;
+    if (unchecked > 0) chip = <span className="chip hot">{unchecked} Abos prüfen</span>;
+    else if (view.ending_soon.length > 0) chip = <span className="chip hot">{view.ending_soon.length} endet bald</span>;
+    else if (view.abos.length > 0) chip = <span className="chip">{view.abos.length} Abos · {eur(view.abos.reduce((s, a) => s + a.monthly, 0), true)}</span>;
+  }
   if (stepKey === "budgets_kalkulieren")
     chip =
       view.cut_options.length > 0 ? <span className="chip hot">über Grenze</span> : <span className="chip">Grenze {eur(view.limit, true)}</span>;
@@ -307,14 +312,54 @@ function Spareinlagen(props: StepProps) {
 }
 
 // 4 (Verträge vor Budgets: die Grenze hängt an den Fixkosten) --------------- //
-function Vertraege({ api, view, state, reload, done }: StepProps) {
+function Vertraege({ api, month, view, state, reload, done }: StepProps) {
+  const { busy, error, run } = useAsync();
+  const open = view.abos.filter((a) => !a.check);
+  const keep = (id: string) =>
+    run(async () => {
+      await api.saveMonth(month, { abo_checks: { [id]: "keep" } });
+      await reload();
+    });
+  const cancel = (id: string) =>
+    run(async () => {
+      const contract = state.contracts.find((c) => c.id === id);
+      if (contract) await api.saveContract({ ...contract, active: false });
+      await api.saveMonth(month, { abo_checks: { [id]: "cancelled" } });
+      await reload();
+    });
   return (
     <>
+      {view.abos.length > 0 && (
+        <>
+          <SectionHead extra={<span className="mono muted">{eur(view.abos.reduce((s, a) => s + a.monthly, 0), true)} / Monat</span>}>
+            Abos prüfen
+          </SectionHead>
+          {error && <p className="error small">{error}</p>}
+          {view.abos.map((a) => (
+            <div key={a.id} className="abo-check">
+              <span className="name">{a.name}</span>
+              <span className="mono muted">{eur(a.monthly)}</span>
+              {a.check ? (
+                <span className="chip ok">behalten</span>
+              ) : (
+                <>
+                  <button type="button" className="btn" disabled={busy} onClick={() => void keep(a.id)}>
+                    Behalten
+                  </button>
+                  <button type="button" className="btn danger" disabled={busy} onClick={() => void cancel(a.id)}>
+                    Gekündigt
+                  </button>
+                </>
+              )}
+            </div>
+          ))}
+        </>
+      )}
       <p>
         Fixkosten <strong>{eur(view.fixed_costs)}</strong> bei {eur(view.income_total, true)} Einkommen.
       </p>
       <ContractsEditor api={api} contracts={state.contracts} incomeTotal={view.income_total} endingSoon={view.ending_soon} onChange={reload} />
-      <DoneButton onDone={done} />
+      <DoneButton onDone={done} disabled={open.length > 0} label={open.length > 0 ? `Noch ${open.length} Abo${open.length > 1 ? "s" : ""} prüfen` : "Erledigt"} />
     </>
   );
 }

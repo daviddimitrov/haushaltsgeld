@@ -8,7 +8,15 @@ export interface Contract {
   amount?: number;
   percent_of_income?: number;
   ends?: string;
-  kind: "fix" | "saving";
+  kind: "fix" | "saving" | "abo";
+  active?: boolean;
+}
+
+export interface AboItem {
+  id: string;
+  name: string;
+  monthly: number;
+  check?: "keep" | "cancelled" | null;
 }
 
 export interface IncomeLine {
@@ -48,6 +56,7 @@ export interface Overview {
   goals: Goal[];
   debts: { owed_to_us: number; we_owe: number; net: number };
   ending_soon: { id: string; name: string; ends: string }[];
+  abos: AboItem[];
   check_up: CheckUpView | null;
 }
 
@@ -74,6 +83,7 @@ export interface MonthRecord {
   budget_total?: number;
   balances?: Record<string, number>;
   steps?: Record<string, boolean>;
+  abo_checks?: Record<string, "keep" | "cancelled">;
 }
 
 export interface State {
@@ -101,6 +111,7 @@ export interface CloseView {
   planned_for: string;
   cut_options: { key: string; label: string; life: number; fun: number }[];
   ending_soon: string[];
+  abos: AboItem[];
   delta: { balances: Record<string, number>; deltas: Record<string, number>; konten: number; alles: number } | null;
 }
 

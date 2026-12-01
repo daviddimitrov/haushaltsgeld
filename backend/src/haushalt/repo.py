@@ -100,6 +100,7 @@ def to_contract(raw: dict[str, Any]) -> domain.Contract:
         percent_of_income=domain.d(pct) if pct is not None else None,
         ends=date.fromisoformat(ends) if ends else None,
         kind=raw.get("kind", "fix"),
+        active=bool(raw.get("active", True)),
     )
 
 

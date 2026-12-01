@@ -481,3 +481,12 @@ a { color: var(--accent); text-decoration: none; }
   .edit-row.goal-row { grid-template-columns: 1fr 180px 140px 38px; }
   .edit-row .inline-input { font-size: 14px; }
 }
+
+.contract-row.inactive .name { color: var(--faint); }
+.abo-check { display: grid; grid-template-columns: minmax(0, 1fr) auto auto auto; gap: 8px; align-items: center; min-height: 44px; border-bottom: 1px solid var(--border-soft); }
+.abo-check .name { padding: 0; }
+.abo-check .btn { height: 32px; padding: 0 10px; font-size: 12px; }
+.abo-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; margin-bottom: 8px; }
+.abo-item { display: flex; justify-content: space-between; gap: 8px; min-height: 34px; align-items: center; border-bottom: 1px solid var(--border-soft); font-size: 13px; }
+.abo-item span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 900px) { .abo-list { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

@@ -55,7 +55,8 @@ class Contract:
     amount: Decimal | None = None
     percent_of_income: Decimal | None = None
     ends: date | None = None
-    kind: str = "fix"  # "fix" | "saving"
+    kind: str = "fix"  # "fix" | "saving" | "abo"
+    active: bool = True  # gekündigte Verträge bleiben sichtbar, zählen aber nicht
 
     def monthly(self, income_total: Decimal) -> Decimal:
         base = income_total * self.percent_of_income if self.percent_of_income is not None else self.amount or ZERO
@@ -112,12 +113,16 @@ def valid_for(items: list, month: str):
 
 
 def fixed_costs(contracts: list[Contract], income_total: Decimal) -> Decimal:
-    return money(sum((c.monthly(income_total) for c in contracts), ZERO))
+    return money(sum((c.monthly(income_total) for c in contracts if c.active), ZERO))
+
+
+def active_abos(contracts: list[Contract]) -> list[Contract]:
+    return [c for c in contracts if c.kind == "abo" and c.active]
 
 
 def ending_soon(contracts: list[Contract], today: date, months: int = 6) -> list[Contract]:
     horizon = add_months(today, months)
-    return [c for c in contracts if c.ends is not None and today <= c.ends <= horizon]
+    return [c for c in contracts if c.active and c.ends is not None and today <= c.ends <= horizon]
 
 
 def add_months(day: date, months: int) -> date:

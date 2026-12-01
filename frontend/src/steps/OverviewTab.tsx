@@ -95,6 +95,19 @@ export function OverviewTab({ api, onGo }: { api: Api; onGo: (target: Target) =>
       <SectionHead>Sparziele</SectionHead>
       <GoalBars goals={view.goals} />
 
+      <SectionHead extra={<span className="mono muted">{eur(view.abos.reduce((s, a) => s + a.monthly, 0), true)} / Monat</span>}>
+        Laufende Abos
+      </SectionHead>
+      <div className="abo-list">
+        {view.abos.length === 0 && <div className="empty">Kein Abo aktiv.</div>}
+        {view.abos.map((a) => (
+          <div key={a.id} className="abo-item">
+            <span>{a.name}</span>
+            <span className="mono muted">{eur(a.monthly)}</span>
+          </div>
+        ))}
+      </div>
+
       {view.ending_soon.length > 0 && (
         <>
           <SectionHead>Hinweise</SectionHead>

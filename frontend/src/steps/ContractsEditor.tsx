@@ -52,8 +52,11 @@ export function ContractsEditor(props: {
     void save({ id: slug(name), name, who: "Alle", turnus: 1, amount: 0, kind: "fix" });
   };
 
+  const isActive = (c: Contract) => c.active !== false;
   const groups: [string, Contract[]][] = [
-    ["Verträge", props.contracts.filter((c) => c.kind !== "saving")],
+    ["Verträge", props.contracts.filter((c) => c.kind === "fix" || !c.kind)],
+    // Laufende Abos zuerst, gekündigte darunter: so sieht man alles, was man wieder buchen könnte.
+    ["Abos", props.contracts.filter((c) => c.kind === "abo").sort((a, b) => Number(isActive(b)) - Number(isActive(a)))],
     ["Sparraten", props.contracts.filter((c) => c.kind === "saving")],
   ];
 
@@ -62,20 +65,24 @@ export function ContractsEditor(props: {
       {error && <p className="error small">{error}</p>}
       {groups.map(([title, list]) => (
         <div key={title}>
-          <SectionHead extra={<span className="mono muted">{eur(list.reduce((s, c) => s + monthly(c, props.incomeTotal), 0), true)}</span>}>
+          <SectionHead extra={<span className="mono muted">{eur(list.filter(isActive).reduce((s, c) => s + monthly(c, props.incomeTotal), 0), true)}</span>}>
             {title}
           </SectionHead>
           {list.map((c) => (
             <div key={c.id}>
               <button
                 type="button"
-                className={`contract-row ${props.endingSoon.includes(c.id) ? "ending" : ""}`}
+                className={`contract-row ${props.endingSoon.includes(c.id) ? "ending" : ""} ${isActive(c) ? "" : "inactive"}`}
                 style={{ width: "100%", textAlign: "left" }}
                 onClick={() => setOpen(open === c.id ? null : c.id)}
               >
                 <span className="name">{c.name}</span>
                 <span className="mono muted small">{c.who}</span>
-                <span className="mono monthly">{eur(monthly(c, props.incomeTotal))}</span>
+                {isActive(c) ? (
+                  <span className="mono monthly">{eur(monthly(c, props.incomeTotal))}</span>
+                ) : (
+                  <span className="chip">gekündigt</span>
+                )}
                 <i className={`bi bi-chevron-${open === c.id ? "up" : "down"} chevron`} />
               </button>
               {open === c.id && <ContractForm contract={c} who={who} busy={busy} onSave={save} onRemove={remove} />}
@@ -108,6 +115,14 @@ function ContractForm(props: {
   const c = props.contract;
   return (
     <div className="contract-edit">
+      <label className="field">
+        <span>Typ</span>
+        <select value={c.kind} disabled={props.busy} onChange={(e) => props.onSave({ ...c, kind: e.target.value as Contract["kind"] })}>
+          <option value="fix">Vertrag</option>
+          <option value="abo">Abo</option>
+          <option value="saving">Sparrate</option>
+        </select>
+      </label>
       <label className="field">
         <span>Wer</span>
         <select value={c.who} disabled={props.busy} onChange={(e) => props.onSave({ ...c, who: e.target.value })}>
@@ -166,6 +181,19 @@ function ContractForm(props: {
         />
       </label>
       <div className="actions start" style={{ gridColumn: "1 / -1" }}>
+        {c.kind === "abo" && (
+          <button type="button" className="btn" disabled={props.busy} onClick={() => props.onSave({ ...c, active: c.active === false })}>
+            {c.active === false ? (
+              <>
+                <i className="bi bi-play" /> Wieder aktiv
+              </>
+            ) : (
+              <>
+                <i className="bi bi-pause" /> Gekündigt
+              </>
+            )}
+          </button>
+        )}
         <button type="button" className="btn danger" disabled={props.busy} onClick={() => props.onRemove(c)}>
           <i className="bi bi-trash" /> Entfernen
         </button>

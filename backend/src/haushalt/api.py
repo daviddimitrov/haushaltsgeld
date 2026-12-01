@@ -154,6 +154,15 @@ def close_view(state: dict[str, Any], month: str, today: date) -> dict[str, Any]
             for o in (domain.cut_options(planned, limit) if planned else [])
         ],
         "ending_soon": [c.id for c in domain.ending_soon(contracts, today)],
+        "abos": [
+            {
+                "id": c.id,
+                "name": c.name,
+                "monthly": domain.money(c.monthly(planning.income_total)),
+                "check": (record.get("abo_checks") or {}).get(c.id),
+            }
+            for c in domain.active_abos(contracts)
+        ],
         "delta": None
         if delta is None
         else {"balances": delta.balances, "deltas": delta.deltas, "konten": delta.konten, "alles": delta.alles},
@@ -232,6 +241,10 @@ def overview_view(state: dict[str, Any], today: date) -> dict[str, Any]:
         ],
         "debts": {"owed_to_us": debts.owed_to_us, "we_owe": debts.we_owe, "net": debts.net},
         "ending_soon": [{"id": c.id, "name": c.name, "ends": c.ends} for c in domain.ending_soon(contracts, today)],
+        "abos": [
+            {"id": c.id, "name": c.name, "monthly": domain.money(c.monthly(settings.income_total))}
+            for c in domain.active_abos(contracts)
+        ],
         "check_up": checkup,
     }
 
@@ -305,6 +318,8 @@ def put_contract(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> A
     body = parse_body(event) | {"id": contract_id}
     if body.get("amount") is None and body.get("percent_of_income") is None:
         raise HttpError(400, "amount or percent_of_income required")
+    if body.get("kind", "fix") not in ("fix", "saving", "abo"):
+        raise HttpError(400, "kind must be fix, saving or abo")
     if int(body.get("turnus", 1)) not in (1, 3, 6, 12):
         raise HttpError(400, "turnus must be 1, 3, 6 or 12")
     try:
@@ -340,7 +355,7 @@ def put_month(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
     for key in ("life_spent", "fun_spent", "budget_total", "note"):
         if key in body:
             current[key] = body[key]
-    for key in ("balances", "steps"):
+    for key in ("balances", "steps", "abo_checks"):
         if key in body:
             current[key] = (current.get(key) or {}) | body[key]
     unknown = set(body.get("steps") or {}) - {k for k, _ in STEPS}

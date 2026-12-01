@@ -245,3 +245,19 @@ def test_close_view_uses_income_of_planned_month(repo):
     assert view["income_total"] == 3000
     assert view["limit"] == 1000
     assert view["goals"][0]["soll"] == 15000  # Löhne im November: 5000 x 3
+
+
+def test_abos_active_inactive_and_checks(repo):
+    seed(repo)
+    call(repo, "PUT", "/api/contracts/netflix", {"name": "Netflix", "amount": 20, "kind": "abo", "active": False})
+    call(repo, "PUT", "/api/contracts/prime", {"name": "Prime", "amount": 9, "kind": "abo"})
+    call(repo, "PUT", "/api/contracts/jahr", {"name": "Sport", "amount": 36, "turnus": 12, "kind": "abo"})
+    assert call(repo, "PUT", "/api/contracts/x", {"name": "X", "amount": 1, "kind": "quatsch"})[0] == 400
+    _, view = call(repo, "GET", "/api/months/2026-11/close")
+    assert view["fixed_costs"] == 2012  # Miete 2000 + Prime 9 + Sport 3, Netflix gekündigt
+    assert sorted((a["id"], a["monthly"], a["check"]) for a in view["abos"]) == [("jahr", 3, None), ("prime", 9, None)]
+    call(repo, "PUT", "/api/months/2026-11", {"abo_checks": {"prime": "keep"}})
+    _, view = call(repo, "GET", "/api/months/2026-11/close")
+    assert {a["id"]: a["check"] for a in view["abos"]} == {"jahr": None, "prime": "keep"}
+    _, ov = call(repo, "GET", "/api/overview")
+    assert sorted(a["name"] for a in ov["abos"]) == ["Prime", "Sport"]
