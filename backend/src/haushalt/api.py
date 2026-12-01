@@ -1,0 +1,380 @@
+"""Lambda-Handler für das HTTP API (Payload-Format 2.0)."""
+
+from __future__ import annotations
+
+import base64
+import json
+import os
+import re
+from collections.abc import Callable
+from datetime import date
+from decimal import Decimal
+from typing import Any
+
+import boto3
+from botocore.config import Config
+
+from haushalt import domain
+from haushalt.repo import Repo, balances_of, to_budget, to_contract, to_settings
+
+STEPS = [
+    ("budgets_eintragen", "Budgetüberschüsse eintragen"),
+    ("ueberweisen", "Budgetüberschüsse überweisen"),
+    ("spareinlagen", "Spareinlagen eintragen"),
+    ("vertraege", "Verträge aktualisieren"),
+    ("budgets_kalkulieren", "Budgets kalkulieren"),
+    ("etf", "Hohe Kante / ETF tauschen"),
+    ("entgelt", "Entgeltbescheinigung speichern"),
+    ("delta_log", "Delta Log"),
+    ("check_up", "Check Up"),
+]
+
+MONTH_RE = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
+ID_RE = re.compile(r"^[a-z0-9][a-z0-9-]{0,63}$")
+FILENAME_RE = re.compile(r"^[\w.\- ]{1,120}$")
+
+
+class HttpError(Exception):
+    def __init__(self, status: int, message: str) -> None:
+        super().__init__(message)
+        self.status = status
+        self.message = message
+
+
+# --------------------------------------------------------------------------- #
+# JSON
+# --------------------------------------------------------------------------- #
+
+
+def _default(value: Any) -> Any:
+    if isinstance(value, Decimal):
+        return int(value) if value == value.to_integral_value() else float(value)
+    if isinstance(value, date):
+        return value.isoformat()
+    raise TypeError(f"not serializable: {type(value)}")
+
+
+def response(status: int, body: Any) -> dict[str, Any]:
+    return {
+        "statusCode": status,
+        "headers": {"content-type": "application/json", "cache-control": "no-store"},
+        "body": json.dumps(body, default=_default, ensure_ascii=False),
+    }
+
+
+def parse_body(event: dict[str, Any]) -> dict[str, Any]:
+    raw = event.get("body") or "{}"
+    if event.get("isBase64Encoded"):
+        raw = base64.b64decode(raw).decode()
+    try:
+        body = json.loads(raw, parse_float=Decimal, parse_int=Decimal)
+    except json.JSONDecodeError as exc:
+        raise HttpError(400, "invalid json") from exc
+    if not isinstance(body, dict):
+        raise HttpError(400, "body must be an object")
+    return body
+
+
+def check_month(month: str) -> str:
+    if not MONTH_RE.match(month):
+        raise HttpError(400, "month must be YYYY-MM")
+    return month
+
+
+def next_month(month: str) -> str:
+    year, mon = (int(x) for x in month.split("-"))
+    return f"{year + mon // 12}-{mon % 12 + 1:02d}"
+
+
+def previous_month(month: str) -> str:
+    year, mon = (int(x) for x in month.split("-"))
+    return f"{year - 1}-12" if mon == 1 else f"{year}-{mon - 1:02d}"
+
+
+# --------------------------------------------------------------------------- #
+# Berechnete Sichten
+# --------------------------------------------------------------------------- #
+
+
+def close_view(state: dict[str, Any], month: str, today: date) -> dict[str, Any]:
+    settings = to_settings(state["settings"])
+    contracts = [to_contract(c) for c in state["contracts"]]
+    budgets = [to_budget(b) for b in state["budgets"]]
+    record = state["months"].get(month, {})
+
+    budget = domain.valid_for(budgets, month)
+    result = None
+    if budget and record.get("life_spent") is not None and record.get("fun_spent") is not None:
+        total = record.get("budget_total")
+        result = domain.budget_result(
+            budget,
+            domain.d(record["life_spent"]),
+            domain.d(record["fun_spent"]),
+            domain.valid_for(list(settings.split_rules), month),
+            domain.d(total) if total is not None else None,
+        )
+
+    balances = balances_of(record)
+    limit = domain.budget_limit(settings, contracts)
+    planned = domain.valid_for(budgets, next_month(month))
+    history = {m: balances_of(r) for m, r in state["months"].items() if r.get("balances") and m <= month}
+    rows = domain.delta_log(history)
+    delta = next((r for r in rows if r.period == month), None)
+
+    return {
+        "month": month,
+        "steps": [{"key": k, "label": label, "done": bool((record.get("steps") or {}).get(k))} for k, label in STEPS],
+        "budget": _budget_json(budget),
+        "spent": {"life": record.get("life_spent"), "fun": record.get("fun_spent")},
+        "result": None
+        if result is None
+        else {
+            "life_rest": result.life_rest,
+            "fun_rest": result.fun_rest,
+            "bilanz": result.bilanz,
+            "transfers": result.transfers,
+        },
+        "balances": balances,
+        "previous_balances": balances_of(state["months"].get(previous_month(month), {})),
+        "goals": [
+            {"account": g.account, "name": g.name, "soll": g.soll, "haben": g.haben, "missing": g.missing}
+            for g in domain.goals(settings, balances)
+        ],
+        "etf_transfer": domain.etf_transfer(settings, balances) if balances else None,
+        "income_total": settings.income_total,
+        "fixed_costs": domain.fixed_costs(contracts, settings.income_total),
+        "limit": limit,
+        "planned_budget": _budget_json(planned),
+        "planned_for": next_month(month),
+        "cut_options": [
+            {"key": o.key, "label": o.label, "life": o.life, "fun": o.fun}
+            for o in (domain.cut_options(planned, limit) if planned else [])
+        ],
+        "ending_soon": [c.id for c in domain.ending_soon(contracts, today)],
+        "delta": None
+        if delta is None
+        else {"balances": delta.balances, "deltas": delta.deltas, "konten": delta.konten, "alles": delta.alles},
+        "documents_hint": f"{month}/",
+    }
+
+
+def check_up_view(state: dict[str, Any], body: dict[str, Any], today: date) -> dict[str, Any]:
+    budgets = [to_budget(b) for b in state["budgets"]]
+    month = f"{today.year}-{today.month:02d}"
+    budget = domain.valid_for(budgets, month)
+    if budget is None:
+        raise HttpError(409, "no budget defined")
+    result = domain.check_up(budget, domain.d(body["life_rest"]), domain.d(body["fun_rest"]), today)
+    return {
+        "month": month,
+        "days_left": result.days_left,
+        "month_share_left": result.month_share_left,
+        "lines": [line.__dict__ for line in result.lines],
+    }
+
+
+def history_view(state: dict[str, Any]) -> dict[str, Any]:
+    history = {m: balances_of(r) for m, r in state["months"].items() if r.get("balances")}
+    spent = {
+        m: (domain.d(r["life_spent"]), domain.d(r["fun_spent"]))
+        for m, r in state["months"].items()
+        if r.get("life_spent") is not None and r.get("fun_spent") is not None
+    }
+    year = str(date.today().year)
+    avg_life, avg_fun = domain.averages(spent, year)
+
+    def rows(granularity: str) -> list[dict[str, Any]]:
+        return [
+            {"period": r.period, "balances": r.balances, "deltas": r.deltas, "konten": r.konten, "alles": r.alles}
+            for r in domain.delta_log(history, granularity)
+        ]
+
+    return {
+        "month": rows("month"),
+        "quarter": rows("quarter"),
+        "year": rows("year"),
+        "spent": [{"month": m, "life": v[0], "fun": v[1]} for m, v in sorted(spent.items())],
+        "averages": {"year": year, "life": avg_life, "fun": avg_fun},
+        "budget_years": state["settings"].get("budget_years", []),
+    }
+
+
+def _budget_json(budget: domain.Budget | None) -> dict[str, Any] | None:
+    if budget is None:
+        return None
+    return {"valid_from": budget.valid_from, "life": budget.life, "fun": budget.fun, "total": budget.total}
+
+
+# --------------------------------------------------------------------------- #
+# Routing
+# --------------------------------------------------------------------------- #
+
+Handler = Callable[[Repo, dict[str, Any], dict[str, str]], Any]
+ROUTES: dict[tuple[str, str], Handler] = {}
+
+
+def route(method: str, path: str) -> Callable[[Handler], Handler]:
+    def register(fn: Handler) -> Handler:
+        ROUTES[(method, path)] = fn
+        return fn
+
+    return register
+
+
+@route("GET", "/api/state")
+def get_state(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    return repo.state()
+
+
+@route("PUT", "/api/settings")
+def put_settings(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    body = parse_body(event)
+    to_settings(body)  # validiert
+    repo.put("SETTINGS", body)
+    return body
+
+
+@route("PUT", "/api/contracts/{id}")
+def put_contract(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    contract_id = params["id"]
+    if not ID_RE.match(contract_id):
+        raise HttpError(400, "invalid id")
+    body = parse_body(event) | {"id": contract_id}
+    if body.get("amount") is None and body.get("percent_of_income") is None:
+        raise HttpError(400, "amount or percent_of_income required")
+    if int(body.get("turnus", 1)) not in (1, 3, 6, 12):
+        raise HttpError(400, "turnus must be 1, 3, 6 or 12")
+    try:
+        to_contract(body)
+    except (KeyError, ValueError) as exc:
+        raise HttpError(400, f"invalid contract: {exc}") from exc
+    repo.put(f"CONTRACT#{contract_id}", {k: v for k, v in body.items() if v is not None})
+    return body
+
+
+@route("DELETE", "/api/contracts/{id}")
+def delete_contract(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    repo.delete(f"CONTRACT#{params['id']}")
+    return {"deleted": params["id"]}
+
+
+@route("PUT", "/api/budgets/{month}")
+def put_budget(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    month = check_month(params["month"])
+    body = parse_body(event)
+    data = {"valid_from": month, "life": body["life"], "fun": body["fun"]}
+    to_budget(data)
+    repo.put(f"BUDGET#{month}", data)
+    return data
+
+
+@route("PUT", "/api/months/{month}")
+def put_month(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    """Teilaktualisierung: übergebene Felder werden gemerged."""
+    month = check_month(params["month"])
+    body = parse_body(event)
+    current = repo.get(f"MONTH#{month}") or {"month": month}
+    for key in ("life_spent", "fun_spent", "budget_total", "note"):
+        if key in body:
+            current[key] = body[key]
+    for key in ("balances", "steps"):
+        if key in body:
+            current[key] = (current.get(key) or {}) | body[key]
+    unknown = set(body.get("steps") or {}) - {k for k, _ in STEPS}
+    if unknown:
+        raise HttpError(400, f"unknown steps: {sorted(unknown)}")
+    repo.put(f"MONTH#{month}", current)
+    return current
+
+
+@route("GET", "/api/months/{month}/close")
+def get_close(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    return close_view(repo.state(), check_month(params["month"]), date.today())
+
+
+@route("POST", "/api/check-up")
+def post_check_up(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    body = parse_body(event)
+    if "life_rest" not in body or "fun_rest" not in body:
+        raise HttpError(400, "life_rest and fun_rest required")
+    return check_up_view(repo.state(), body, date.today())
+
+
+@route("GET", "/api/history")
+def get_history(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    return history_view(repo.state())
+
+
+@route("POST", "/api/documents")
+def post_document(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    body = parse_body(event)
+    month = check_month(str(body.get("month", "")))
+    filename = str(body.get("filename", ""))
+    if not FILENAME_RE.match(filename) or ".." in filename:
+        raise HttpError(400, "invalid filename")
+    key = f"entgelt/{month}/{filename}"
+    url = _s3().generate_presigned_url(
+        "put_object",
+        Params={"Bucket": os.environ["DOCS_BUCKET"], "Key": key, "ContentType": "application/pdf"},
+        ExpiresIn=300,
+    )
+    return {"key": key, "upload_url": url}
+
+
+@route("GET", "/api/documents")
+def list_documents(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    s3 = _s3()
+    bucket = os.environ["DOCS_BUCKET"]
+    listing = s3.list_objects_v2(Bucket=bucket, Prefix="entgelt/")
+    return [
+        {
+            "key": obj["Key"],
+            "size": obj["Size"],
+            "url": s3.generate_presigned_url("get_object", Params={"Bucket": bucket, "Key": obj["Key"]}, ExpiresIn=300),
+        }
+        for obj in listing.get("Contents", [])
+    ]
+
+
+def _s3() -> Any:
+    return boto3.client("s3", config=Config(signature_version="s3v4"))
+
+
+def match(method: str, path: str) -> tuple[Handler, dict[str, str]] | None:
+    parts = path.rstrip("/").split("/")
+    for (m, pattern), fn in ROUTES.items():
+        if m != method:
+            continue
+        pattern_parts = pattern.split("/")
+        if len(pattern_parts) != len(parts):
+            continue
+        params: dict[str, str] = {}
+        for p, actual in zip(pattern_parts, parts, strict=True):
+            if p.startswith("{"):
+                params[p[1:-1]] = actual
+            elif p != actual:
+                break
+        else:
+            return fn, params
+    return None
+
+
+_repo: Repo | None = None
+
+
+def handler(event: dict[str, Any], context: Any = None, repo: Repo | None = None) -> dict[str, Any]:
+    global _repo
+    http = event.get("requestContext", {}).get("http", {})
+    found = match(http.get("method", ""), event.get("rawPath", ""))
+    if found is None:
+        return response(404, {"error": "not found"})
+    fn, params = found
+    try:
+        if repo is None:
+            _repo = _repo or Repo()
+            repo = _repo
+        return response(200, fn(repo, event, params))
+    except HttpError as err:
+        return response(err.status, {"error": err.message})
+    except (KeyError, ValueError, ArithmeticError) as err:
+        return response(400, {"error": f"invalid input: {err}"})

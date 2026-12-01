@@ -1,0 +1,149 @@
+import { accessToken, login, type AppConfig } from "./auth";
+
+export interface Contract {
+  id: string;
+  name: string;
+  who: string;
+  turnus: number;
+  amount?: number;
+  percent_of_income?: number;
+  ends?: string;
+  kind: "fix" | "saving";
+}
+
+export interface Settings {
+  income: { person: string; kind: string; amount: number }[];
+  hohe_kante_months: number;
+  sonderposten: { name: string; amount: number }[];
+  split_rules: { valid_from: string; shares: Record<string, number> }[];
+  goals: { account: string; name: string; amount: number }[];
+  accounts: { id: string; name: string; bank?: string }[];
+}
+
+export interface Budget {
+  valid_from: string;
+  life: number;
+  fun: number;
+  total?: number;
+}
+
+export interface MonthRecord {
+  month: string;
+  life_spent?: number;
+  fun_spent?: number;
+  budget_total?: number;
+  balances?: Record<string, number>;
+  steps?: Record<string, boolean>;
+}
+
+export interface State {
+  settings: Settings;
+  contracts: Contract[];
+  budgets: Budget[];
+  months: Record<string, MonthRecord>;
+}
+
+export interface CloseView {
+  month: string;
+  steps: { key: string; label: string; done: boolean }[];
+  budget: Budget | null;
+  spent: { life: number | null; fun: number | null };
+  result: { life_rest: number; fun_rest: number; bilanz: number; transfers: Record<string, number> } | null;
+  balances: Record<string, number>;
+  previous_balances: Record<string, number>;
+  goals: { account: string; name: string; soll: number; haben: number; missing: number }[];
+  etf_transfer: number | null;
+  income_total: number;
+  fixed_costs: number;
+  limit: number;
+  planned_budget: Budget | null;
+  planned_for: string;
+  cut_options: { key: string; label: string; life: number; fun: number }[];
+  ending_soon: string[];
+  delta: { balances: Record<string, number>; deltas: Record<string, number>; konten: number; alles: number } | null;
+}
+
+export interface CheckUpView {
+  month: string;
+  days_left: number;
+  month_share_left: number;
+  lines: { name: string; budget: number; rest: number; per_day: number; share_left: number; on_track: boolean }[];
+}
+
+export interface DeltaRow {
+  period: string;
+  balances: Record<string, number>;
+  deltas: Record<string, number>;
+  konten: number;
+  alles: number;
+}
+
+export interface HistoryView {
+  month: DeltaRow[];
+  quarter: DeltaRow[];
+  year: DeltaRow[];
+  spent: { month: string; life: number; fun: number }[];
+  averages: { year: string; life: number; fun: number };
+}
+
+export interface DocumentItem {
+  key: string;
+  size: number;
+  url: string;
+}
+
+export class Api {
+  constructor(private readonly config: AppConfig) {}
+
+  private async request<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const token = await accessToken(this.config);
+    if (!token) {
+      await login(this.config);
+      throw new Error("Anmeldung erforderlich");
+    }
+    const res = await fetch(`/api${path}`, {
+      method,
+      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    });
+    if (res.status === 401) {
+      await login(this.config);
+      throw new Error("Anmeldung abgelaufen");
+    }
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.error ?? `Fehler ${res.status}`);
+    return data as T;
+  }
+
+  state = () => this.request<State>("GET", "/state");
+  close = (month: string) => this.request<CloseView>("GET", `/months/${month}/close`);
+  history = () => this.request<HistoryView>("GET", "/history");
+  saveMonth = (month: string, patch: Partial<MonthRecord>) => this.request<MonthRecord>("PUT", `/months/${month}`, patch);
+  saveContract = (c: Contract) => this.request<Contract>("PUT", `/contracts/${c.id}`, c);
+  deleteContract = (id: string) => this.request<unknown>("DELETE", `/contracts/${id}`);
+  saveBudget = (month: string, life: number, fun: number) =>
+    this.request<Budget>("PUT", `/budgets/${month}`, { life, fun });
+  saveSettings = (s: Settings) => this.request<Settings>("PUT", "/settings", s);
+  checkUp = (life_rest: number, fun_rest: number) => this.request<CheckUpView>("POST", "/check-up", { life_rest, fun_rest });
+  documents = () => this.request<DocumentItem[]>("GET", "/documents");
+
+  async upload(month: string, file: File): Promise<void> {
+    const { upload_url } = await this.request<{ upload_url: string }>("POST", "/documents", {
+      month,
+      filename: file.name,
+    });
+    const res = await fetch(upload_url, { method: "PUT", headers: { "content-type": "application/pdf" }, body: file });
+    if (!res.ok) throw new Error(`Upload fehlgeschlagen (${res.status})`);
+  }
+}
+
+export const ACCOUNT_LABELS: Record<string, string> = {
+  etf: "ETF",
+  hohe_kante: "Hohe Kante",
+  urlaub: "Urlaub",
+  quatschgeld: "Quatschgeld",
+  elternzeit: "Elternzeit",
+  giro: "Giro",
+};
+
+export const accountLabel = (id: string) => ACCOUNT_LABELS[id] ?? id;
