@@ -500,6 +500,21 @@ function MonthCheckUp({ view, done }: StepProps) {
       />
       {view.delta && <DeltaList deltas={view.delta.deltas} balances={view.delta.balances} />}
       <GoalBars goals={view.goals} />
+      {view.abos.length > 0 && (
+        <>
+          <SectionHead extra={<span className="mono muted">{eur(view.abos.reduce((sum, a) => sum + a.monthly, 0), true)} / Monat</span>}>
+            Laufende Abos
+          </SectionHead>
+          <div className="deltas">
+            {view.abos.map((a) => (
+              <div key={a.id} className="delta-row">
+                <span>{a.name}</span>
+                <span className="mono muted">{eur(a.monthly)}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      )}
       <Bullets
         items={[
           r.bilanz > 0
