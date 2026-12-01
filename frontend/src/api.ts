@@ -10,7 +10,10 @@ export interface Contract {
   ends?: string;
   kind: "fix" | "saving" | "abo";
   active?: boolean;
+  category?: string;
 }
+
+export const CATEGORIES = ["Wohnen", "Kinder", "Versicherungen", "Mobilität & Handy", "Abos", "Sparraten", "Sonstiges"];
 
 export interface AboItem {
   id: string;
@@ -43,6 +46,56 @@ export interface Goal {
   soll: number;
   haben: number;
   missing: number;
+  per_month?: number | null;
+  eta?: string | null;
+}
+
+export interface Accuracy {
+  name: string;
+  months: number;
+  in_budget: number;
+  avg_rest: number;
+}
+
+export interface StatsView {
+  wealth: { month: string; balances: Record<string, number> }[];
+  categories: { category: string; monthly: number }[];
+  fixed_total: number;
+  accuracy: Accuracy[];
+  accuracy_from: string | null;
+  shift: { from: string; to: string; amount: number } | null;
+}
+
+export interface MonthResult {
+  month: string;
+  life_budget: number;
+  fun_budget: number;
+  budget_total: number;
+  life: number;
+  fun: number;
+  bilanz: number;
+}
+
+export interface YearView {
+  year: string;
+  yearly_only: boolean;
+  months: number;
+  partial: boolean;
+  total_bilanz: number;
+  transferred: number;
+  in_budget: number;
+  best: MonthResult | null;
+  worst: MonthResult | null;
+  avg_life: number | null;
+  avg_fun: number | null;
+  wealth_start: number | null;
+  wealth_end: number | null;
+  wealth_plus: number | null;
+  hohe_kante_plus: number | null;
+  etf_plus: number | null;
+  abos_year: number;
+  abos: { name: string; year: number }[];
+  results: MonthResult[];
 }
 
 export interface Overview {
@@ -179,6 +232,8 @@ export class Api {
   saveSettings = (s: Settings) => this.request<Settings>("PUT", "/settings", s);
   checkUp = (life_rest: number, fun_rest: number) => this.request<CheckUpView>("POST", "/check-up", { life_rest, fun_rest });
   documents = () => this.request<DocumentItem[]>("GET", "/documents");
+  stats = () => this.request<StatsView>("GET", "/stats");
+  year = (year: number) => this.request<YearView>("GET", `/year/${year}`);
   overview = () => this.request<Overview>("GET", "/overview");
   saveDebt = (d: Debt) => this.request<Debt>("PUT", `/debts/${d.id}`, d);
   deleteDebt = (id: string) => this.request<unknown>("DELETE", `/debts/${id}`);

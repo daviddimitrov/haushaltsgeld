@@ -139,10 +139,7 @@ def close_view(state: dict[str, Any], month: str, today: date) -> dict[str, Any]
         },
         "balances": balances,
         "previous_balances": balances_of(state["months"].get(previous_month(month), {})),
-        "goals": [
-            {"account": g.account, "name": g.name, "soll": g.soll, "haben": g.haben, "missing": g.missing}
-            for g in domain.goals(settings, balances)
-        ],
+        "goals": [goal_json(g, history, month) for g in domain.goals(settings, balances)],
         "etf_transfer": domain.etf_transfer(settings, balances) if balances else None,
         "income_total": planning.income_total,
         "fixed_costs": domain.fixed_costs(contracts, planning.income_total),
@@ -167,6 +164,19 @@ def close_view(state: dict[str, Any], month: str, today: date) -> dict[str, Any]
         if delta is None
         else {"balances": delta.balances, "deltas": delta.deltas, "konten": delta.konten, "alles": delta.alles},
         "documents_hint": f"{month}/",
+    }
+
+
+def goal_json(goal: domain.Goal, history: dict[str, dict[str, Decimal]], month: str) -> dict[str, Any]:
+    rate = domain.monthly_rate(history, goal.account, month)
+    return {
+        "account": goal.account,
+        "name": goal.name,
+        "soll": goal.soll,
+        "haben": goal.haben,
+        "missing": goal.missing,
+        "per_month": rate,
+        "eta": domain.goal_eta(goal.missing, rate, month),
     }
 
 
@@ -236,8 +246,7 @@ def overview_view(state: dict[str, Any], today: date) -> dict[str, Any]:
         if latest is None
         else {"period": latest.period, "alles": latest.alles, "delta": latest.deltas.get("alles")},
         "goals": [
-            {"account": g.account, "name": g.name, "soll": g.soll, "haben": g.haben, "missing": g.missing}
-            for g in domain.goals(settings, balances)
+            goal_json(g, history, latest.period if latest else current) for g in domain.goals(settings, balances)
         ],
         "debts": {"owed_to_us": debts.owed_to_us, "we_owe": debts.we_owe, "net": debts.net},
         "ending_soon": [{"id": c.id, "name": c.name, "ends": c.ends} for c in domain.ending_soon(contracts, today)],
@@ -246,6 +255,117 @@ def overview_view(state: dict[str, Any], today: date) -> dict[str, Any]:
             for c in domain.active_abos(contracts)
         ],
         "check_up": checkup,
+    }
+
+
+def _month_results(state: dict[str, Any]) -> list[dict[str, Any]]:
+    """Je Monat mit Ausgaben: Budget, Ausgaben, Bilanz."""
+    budgets = [to_budget(b) for b in state["budgets"]]
+    rows = []
+    for month, r in sorted(state["months"].items()):
+        if r.get("life_spent") is None or r.get("fun_spent") is None:
+            continue
+        budget = domain.valid_for(budgets, month)
+        if budget is None:
+            continue
+        total = domain.d(r["budget_total"]) if r.get("budget_total") is not None else budget.total
+        life, fun = domain.d(r["life_spent"]), domain.d(r["fun_spent"])
+        rows.append(
+            {
+                "month": month,
+                "life_budget": budget.life,
+                "fun_budget": budget.fun,
+                "budget_total": total,
+                "life": life,
+                "fun": fun,
+                "bilanz": domain.money(total - life - fun),
+            }
+        )
+    return rows
+
+
+def year_view(state: dict[str, Any], year: str, today: date) -> dict[str, Any]:
+    results = [r for r in _month_results(state) if r["month"].startswith(year)]
+    history = {m: balances_of(r) for m, r in state["months"].items() if r.get("balances")}
+    rows = domain.delta_log(history)
+    before = [r for r in rows if r.period < f"{year}-01"]
+    within = [r for r in rows if r.period.startswith(year)]
+    start = before[-1] if before else (within[0] if within else None)
+    end = within[-1] if within else None
+
+    contracts = [to_contract(c) for c in state["contracts"]]
+    settings = to_settings(state["settings"]).for_month(this_month(today))
+    abos = [(c.name, domain.money(c.monthly(settings.income_total) * 12)) for c in domain.active_abos(contracts)]
+
+    def account_growth(account: str) -> Decimal | None:
+        if not start or not end or account not in end.balances:
+            return None
+        return domain.money(end.balances[account] - start.balances.get(account, domain.ZERO))
+
+    # Ältere Jahre gibt es nur als Jahressumme aus dem Sheet.
+    summary = next((y for y in state["settings"].get("budget_years", []) if str(y.get("year")) == year), None)
+    yearly_only = not results and summary is not None
+    if yearly_only:
+        total_bilanz = domain.money(domain.d(summary["total"]) - domain.d(summary["life"]) - domain.d(summary["fun"]))
+        avg_life = domain.money(domain.d(summary["life"]) / 12)
+        avg_fun = domain.money(domain.d(summary["fun"]) / 12)
+    else:
+        total_bilanz = domain.money(sum((r["bilanz"] for r in results), domain.ZERO))
+        avg_life = domain.money(sum((r["life"] for r in results), domain.ZERO) / len(results)) if results else None
+        avg_fun = domain.money(sum((r["fun"] for r in results), domain.ZERO) / len(results)) if results else None
+
+    return {
+        "year": year,
+        "yearly_only": yearly_only,
+        "months": len(results),
+        "partial": year == str(today.year),
+        "total_bilanz": total_bilanz,
+        "transferred": domain.money(sum((r["bilanz"] for r in results if r["bilanz"] > 0), domain.ZERO)),
+        "in_budget": sum(
+            1 for r in results if r["budget_total"] and r["bilanz"] / r["budget_total"] >= Decimal("-0.02")
+        ),
+        "best": max(results, key=lambda r: r["bilanz"]) if results else None,
+        "worst": min(results, key=lambda r: r["bilanz"]) if results else None,
+        "avg_life": avg_life,
+        "avg_fun": avg_fun,
+        "wealth_start": start.alles if start else None,
+        "wealth_end": end.alles if end else None,
+        "wealth_plus": domain.money(end.alles - start.alles) if start and end else None,
+        "hohe_kante_plus": account_growth("hohe_kante"),
+        "etf_plus": account_growth("etf"),
+        "abos_year": domain.money(sum((a for _, a in abos), domain.ZERO)),
+        "abos": [{"name": n, "year": a} for n, a in abos],
+        "results": results,
+    }
+
+
+def stats_view(state: dict[str, Any], today: date) -> dict[str, Any]:
+    history = {m: balances_of(r) for m, r in state["months"].items() if r.get("balances")}
+    settings = to_settings(state["settings"]).for_month(this_month(today))
+    by_category: dict[str, Decimal] = {}
+    for raw in state["contracts"]:
+        contract = to_contract(raw)
+        if not contract.active:
+            continue
+        category = domain.category_of(contract, raw.get("category"))
+        by_category[category] = by_category.get(category, domain.ZERO) + contract.monthly(settings.income_total)
+    categories = sorted(
+        ({"category": k, "monthly": domain.money(v)} for k, v in by_category.items() if v > 0),
+        key=lambda x: x["monthly"],
+        reverse=True,
+    )
+    recent = _month_results(state)[-12:]
+    accuracy = domain.budget_accuracy(
+        [(r["month"], r["life_budget"], r["life"], r["fun_budget"], r["fun"]) for r in recent]
+    )
+    shift = domain.shift_suggestion(accuracy)
+    return {
+        "wealth": [{"month": m, "balances": history[m]} for m in sorted(history)],
+        "categories": categories,
+        "fixed_total": domain.money(sum((c["monthly"] for c in categories), domain.ZERO)),
+        "accuracy": [a.__dict__ for a in accuracy],
+        "accuracy_from": recent[0]["month"] if recent else None,
+        "shift": None if shift is None else {"from": shift[0], "to": shift[1], "amount": shift[2]},
     }
 
 
@@ -320,6 +440,8 @@ def put_contract(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> A
         raise HttpError(400, "amount or percent_of_income required")
     if body.get("kind", "fix") not in ("fix", "saving", "abo"):
         raise HttpError(400, "kind must be fix, saving or abo")
+    if body.get("category") and body["category"] not in domain.CATEGORIES:
+        raise HttpError(400, f"category must be one of {', '.join(domain.CATEGORIES)}")
     if int(body.get("turnus", 1)) not in (1, 3, 6, 12):
         raise HttpError(400, "turnus must be 1, 3, 6 or 12")
     try:
@@ -413,6 +535,18 @@ def put_debt(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
 def delete_debt(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
     repo.delete(f"DEBT#{params['id']}")
     return {"deleted": params["id"]}
+
+
+@route("GET", "/api/year/{year}")
+def get_year(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    if not re.fullmatch(r"\d{4}", params["year"]):
+        raise HttpError(400, "year must be YYYY")
+    return year_view(repo.state(), params["year"], date.today())
+
+
+@route("GET", "/api/stats")
+def get_stats(repo: Repo, event: dict[str, Any], params: dict[str, str]) -> Any:
+    return stats_view(repo.state(), date.today())
 
 
 @route("GET", "/api/history")

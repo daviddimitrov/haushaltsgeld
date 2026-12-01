@@ -261,3 +261,70 @@ def test_abos_active_inactive_and_checks(repo):
     assert {a["id"]: a["check"] for a in view["abos"]} == {"jahr": None, "prime": "keep"}
     _, ov = call(repo, "GET", "/api/overview")
     assert sorted(a["name"] for a in ov["abos"]) == ["Prime", "Sport"]
+
+
+def test_stats_and_year(repo, monkeypatch):
+    seed(repo)
+
+    class FixedDate(date):
+        @classmethod
+        def today(cls):
+            return cls(2026, 12, 1)
+
+    monkeypatch.setattr(api, "date", FixedDate)
+    call(repo, "PUT", "/api/contracts/nf", {"name": "Netflix", "turnus": 1, "amount": 10, "kind": "abo"})
+    assert (
+        call(repo, "PUT", "/api/contracts/x", {"name": "X", "turnus": 1, "amount": 1, "category": "Quatsch"})[0] == 400
+    )
+    call(repo, "PUT", "/api/contracts/k", {"name": "Musik", "turnus": 1, "amount": 50, "category": "Kinder"})
+    call(repo, "PUT", "/api/months/2025-12", {"balances": {"hohe_kante": 13000, "etf": 1000}})
+    call(repo, "PUT", "/api/months/2026-10", {"life_spent": 1500, "fun_spent": 1000, "balances": {"hohe_kante": 13500}})
+    call(
+        repo,
+        "PUT",
+        "/api/months/2026-11",
+        {"life_spent": 1800, "fun_spent": 1000, "balances": {"hohe_kante": 14000, "etf": 1200}},
+    )
+
+    status, stats = call(repo, "GET", "/api/stats")
+    assert status == 200
+    assert [w["month"] for w in stats["wealth"]] == ["2025-12", "2026-10", "2026-11"]
+    assert stats["categories"][0] == {"category": "Wohnen", "monthly": 2000}
+    assert {c["category"] for c in stats["categories"]} == {"Wohnen", "Kinder", "Abos"}
+    assert stats["fixed_total"] == 2060
+    assert stats["accuracy"][0]["in_budget"] == 1
+    assert stats["accuracy_from"] == "2026-10"
+
+    status, year = call(repo, "GET", "/api/year/2026")
+    assert status == 200
+    assert year["months"] == 2
+    assert year["total_bilanz"] == 100
+    assert year["transferred"] == 200
+    assert year["best"]["month"] == "2026-10"
+    assert year["worst"]["bilanz"] == -100
+    assert year["in_budget"] == 1
+    assert year["wealth_plus"] == 1200
+    assert year["hohe_kante_plus"] == 1000
+    assert year["abos_year"] == 120
+    assert year["partial"] is True
+    assert call(repo, "GET", "/api/year/26")[0] == 400
+
+    _, empty = call(repo, "GET", "/api/year/2020")
+    assert empty["best"] is None and empty["wealth_plus"] is None and empty["yearly_only"] is False
+
+    _, settings = call(repo, "GET", "/api/state")
+    call(
+        repo,
+        "PUT",
+        "/api/settings",
+        {**settings["settings"], "budget_years": [{"year": 2024, "life": 12000, "fun": 6000, "total": 19200}]},
+    )
+    _, old = call(repo, "GET", "/api/year/2024")
+    assert old["yearly_only"] is True
+    assert old["total_bilanz"] == 1200
+    assert old["avg_life"] == 1000
+
+    _, ov = call(repo, "GET", "/api/overview")
+    goal = ov["goals"][0]
+    assert goal["account"] == "hohe_kante"
+    assert goal["per_month"] is not None

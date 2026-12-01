@@ -45,6 +45,8 @@ describe("Api", () => {
     await api.history();
     await api.documents();
     await api.overview();
+    await api.stats();
+    await api.year(2026);
     await api.saveDebt({ id: "d", person: "X", amount: 1, direction: "we_owe" });
     await api.deleteDebt("d");
     const calls = fetch.mock.calls as unknown as [string, { method: string; body?: string }][];
@@ -59,6 +61,8 @@ describe("Api", () => {
       "GET /api/history",
       "GET /api/documents",
       "GET /api/overview",
+      "GET /api/stats",
+      "GET /api/year/2026",
       "PUT /api/debts/d",
       "DELETE /api/debts/d",
     ]);

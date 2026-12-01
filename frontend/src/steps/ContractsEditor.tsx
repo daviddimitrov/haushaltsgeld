@@ -1,6 +1,6 @@
 import { useState } from "react";
 
-import type { Api, Contract } from "../api";
+import { CATEGORIES, type Api, type Contract } from "../api";
 import { eur, parseAmount, slug } from "../format";
 import { SectionHead, useAsync } from "../ui";
 
@@ -123,6 +123,21 @@ function ContractForm(props: {
           <option value="saving">Sparrate</option>
         </select>
       </label>
+      {c.kind === "fix" && (
+        <label className="field">
+          <span>Kategorie</span>
+          <select
+            value={c.category ?? ""}
+            disabled={props.busy}
+            onChange={(e) => props.onSave({ ...c, category: e.target.value || undefined })}
+          >
+            <option value="">Automatisch</option>
+            {CATEGORIES.filter((x) => x !== "Abos" && x !== "Sparraten").map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+          </select>
+        </label>
+      )}
       <label className="field">
         <span>Wer</span>
         <select value={c.who} disabled={props.busy} onChange={(e) => props.onSave({ ...c, who: e.target.value })}>

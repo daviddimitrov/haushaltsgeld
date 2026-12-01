@@ -183,3 +183,43 @@ def test_debt_summary_both_directions():
         [(dm.OWED_TO_US, D("200"), False), (dm.WE_OWE, D("50"), False), (dm.OWED_TO_US, D("999"), True)]
     )
     assert (summary.owed_to_us, summary.we_owe, summary.net) == (D("200.00"), D("50.00"), D("150.00"))
+
+
+def test_goal_forecast():
+    history = {"2026-08": {"q": D(100)}, "2026-09": {"q": D(150)}, "2026-11": {"q": D(300)}}
+    assert dm.month_add("2026-11", 3) == "2027-02"
+    assert dm.month_add("2026-01", -1) == "2025-12"
+    assert dm.monthly_rate(history, "q", "2026-11") == D("66.67")
+    assert dm.monthly_rate(history, "q", "2026-08") is None
+    assert dm.monthly_rate(history, "x", "2026-11") is None
+    assert dm.goal_eta(D(700), D("66.67"), "2026-11") == "2027-10"
+    assert dm.goal_eta(D(0), None, "2026-11") == "2026-11"
+    assert dm.goal_eta(D(10), D(-5), "2026-11") is None
+    assert dm.goal_eta(D(10), None, "2026-11") is None
+
+
+def test_categories():
+    def c(name, kind="fix"):
+        return dm.Contract(id=name, name=name, who="Alle", turnus=1, amount=D(10), kind=kind)
+
+    assert dm.category_of(c("Netflix", "abo")) == "Abos"
+    assert dm.category_of(c("Elternzeit", "saving")) == "Sparraten"
+    assert dm.category_of(c("Miete")) == "Wohnen"
+    assert dm.category_of(c("Haftpflichtversicherung")) == "Versicherungen"
+    assert dm.category_of(c("Deutschlandticket")) == "Mobilität & Handy"
+    assert dm.category_of(c("Kita Essen")) == "Kinder"
+    assert dm.category_of(c("Spende")) == "Sonstiges"
+    assert dm.category_of(c("Spende"), "Kinder") == "Kinder"
+
+
+def test_budget_accuracy_and_shift():
+    rows = [
+        ("2026-09", D(1600), D(1500), D(1100), D(1150)),
+        ("2026-10", D(1600), D(1450), D(1100), D(1200)),
+    ]
+    life, fun = dm.budget_accuracy(rows)
+    assert (life.months, life.in_budget, life.avg_rest) == (2, 2, D("125.00"))
+    assert (fun.in_budget, fun.avg_rest) == (0, D("-75.00"))
+    assert dm.shift_suggestion([life, fun]) == ("LIFE", "FUN", D(70))
+    assert dm.shift_suggestion(dm.budget_accuracy([])) is None
+    assert dm.shift_suggestion([fun, life]) == ("LIFE", "FUN", D(70))

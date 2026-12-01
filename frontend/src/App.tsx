@@ -10,12 +10,16 @@ import { DebtsTab } from "./steps/DebtsTab";
 import { HistoryTab } from "./steps/HistoryTab";
 import { OverviewTab } from "./steps/OverviewTab";
 import { SettingsTab } from "./steps/SettingsTab";
+import { StatsTab } from "./steps/StatsTab";
+import { YearTab } from "./steps/YearTab";
 
 const VIEWS = [
   { key: "start", label: "Start", icon: "bi-house" },
   { key: "abschluss", label: "Abschluss", icon: "bi-check2-square" },
   { key: "checkup", label: "Check Up", icon: "bi-speedometer2" },
   { key: "vertraege", label: "Verträge", icon: "bi-file-earmark-text" },
+  { key: "statistik", label: "Statistik", icon: "bi-bar-chart" },
+  { key: "jahr", label: "Jahresrückblick", icon: "bi-stars" },
   { key: "historie", label: "Historie", icon: "bi-graph-up" },
   { key: "aussenstaende", label: "Außenstände", icon: "bi-people" },
 ] as const;
@@ -110,6 +114,8 @@ export function App({ api, config }: { api: Api; config: AppConfig }) {
           {view === "abschluss" && <Abschluss key={month} api={api} month={month} onMonth={setMonth} onProgress={setProgress} />}
           {view === "checkup" && <CheckUpTab api={api} />}
           {view === "vertraege" && <ContractsTab api={api} />}
+          {view === "statistik" && <StatsTab api={api} />}
+          {view === "jahr" && <YearTab api={api} />}
           {view === "historie" && <HistoryTab api={api} />}
           {view === "aussenstaende" && <DebtsTab api={api} />}
           {view === "einstellungen" && <SettingsTab api={api} config={config} />}

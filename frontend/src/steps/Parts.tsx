@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 import { accountLabel, type Goal } from "../api";
+import { shortMonth } from "../charts";
 import { eur, percent, signed } from "../format";
 import { Bar, Dot } from "../ui";
 
@@ -84,7 +85,10 @@ export function GoalBars({ goals }: { goals: Goal[] }) {
         <div key={g.account + g.name} className="goal">
           <div className="goal-line">
             <span>{g.name}</span>
-            <span className="mono muted">{g.missing > 0 ? `noch ${eur(g.missing, true)}` : "voll"}</span>
+            <span className="mono muted">
+              {g.missing > 0 ? `noch ${eur(g.missing, true)}` : "voll"}
+              {g.missing > 0 && g.eta && ` · ca. ${shortMonth(g.eta)}`}
+            </span>
           </div>
           <Bar value={g.soll ? g.haben / g.soll : 1} />
         </div>

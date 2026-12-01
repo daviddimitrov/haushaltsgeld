@@ -8,7 +8,7 @@ from __future__ import annotations
 import calendar
 from dataclasses import dataclass, field, replace
 from datetime import date
-from decimal import ROUND_DOWN, ROUND_HALF_UP, Decimal
+from decimal import ROUND_CEILING, ROUND_DOWN, ROUND_HALF_UP, Decimal
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0")
@@ -371,3 +371,98 @@ def debt_summary(debts: list[tuple[str, Decimal, bool]]) -> DebtSummary:
         owed_to_us=money(sum((a for d, a in open_ if d == OWED_TO_US), ZERO)),
         we_owe=money(sum((a for d, a in open_ if d == WE_OWE), ZERO)),
     )
+
+
+# --------------------------------------------------------------------------- #
+# Prognose: wann ist ein Sparziel voll?
+# --------------------------------------------------------------------------- #
+
+
+def month_add(month: str, n: int) -> str:
+    year, mon = (int(x) for x in month.split("-"))
+    index = year * 12 + mon - 1 + n
+    return f"{index // 12}-{index % 12 + 1:02d}"
+
+
+def monthly_rate(history: dict[str, dict[str, Decimal]], account: str, upto: str, lookback: int = 6) -> Decimal | None:
+    """Durchschnittlicher Zuwachs pro Monat über die letzten `lookback` Monate mit Kontostand."""
+    months = sorted(m for m, b in history.items() if m <= upto and account in b)[-(lookback + 1) :]
+    if len(months) < 2:
+        return None
+    first, last = months[0], months[-1]
+    span = (int(last[:4]) * 12 + int(last[5:])) - (int(first[:4]) * 12 + int(first[5:]))
+    return money((history[last][account] - history[first][account]) / Decimal(span))
+
+
+def goal_eta(missing: Decimal, rate: Decimal | None, from_month: str) -> str | None:
+    """Monat, in dem das Ziel bei gleichbleibendem Tempo erreicht ist. None ohne positiven Zuwachs."""
+    if missing <= 0:
+        return from_month
+    if rate is None or rate <= 0:
+        return None
+    months = int((missing / rate).to_integral_value(rounding=ROUND_CEILING))
+    return month_add(from_month, months)
+
+
+# --------------------------------------------------------------------------- #
+# Statistik
+# --------------------------------------------------------------------------- #
+
+CATEGORIES = ("Wohnen", "Kinder", "Versicherungen", "Mobilität & Handy", "Abos", "Sparraten", "Sonstiges")
+_KEYWORDS = (
+    ("Wohnen", ("miete", "strom", "internet", "gez", "rundfunk", "gas", "wasser")),
+    ("Versicherungen", ("versicherung", "haftpflicht", "hausrat", "unfall", "berufsunf")),
+    ("Mobilität & Handy", ("ticket", "o2", "mobil", "handy", "adac", "auto", "bahn")),
+    ("Kinder", ("kita", "kinder", "schule", "windel")),
+)
+
+
+def category_of(contract: Contract, explicit: str | None = None) -> str:
+    if explicit:
+        return explicit
+    if contract.kind == "abo":
+        return "Abos"
+    if contract.kind == "saving":
+        return "Sparraten"
+    name = contract.name.lower()
+    for category, words in _KEYWORDS:
+        if any(w in name for w in words):
+            return category
+    return "Sonstiges"
+
+
+@dataclass(frozen=True)
+class Accuracy:
+    name: str
+    months: int
+    in_budget: int
+    avg_rest: Decimal  # positiv = im Schnitt Luft, negativ = im Schnitt drüber
+
+
+def budget_accuracy(rows: list[tuple[str, Decimal, Decimal, Decimal, Decimal]]) -> list[Accuracy]:
+    """rows: (Monat, LIFE-Budget, LIFE-Ausgaben, FUN-Budget, FUN-Ausgaben)."""
+    result = []
+    for name, b_idx, s_idx in (("LIFE", 1, 2), ("FUN", 3, 4)):
+        rests = [r[b_idx] - r[s_idx] for r in rows]
+        n = len(rests)
+        result.append(
+            Accuracy(
+                name,
+                n,
+                sum(1 for x in rests if x >= 0),
+                money(sum(rests, ZERO) / Decimal(n)) if n else ZERO,
+            )
+        )
+    return result
+
+
+def shift_suggestion(accuracy: list[Accuracy], step: int = 10) -> tuple[str, str, Decimal] | None:
+    """Wenn ein Budget im Schnitt Luft hat und das andere drüber liegt: (von, nach, Betrag)."""
+    life, fun = accuracy
+    for give, take in ((life, fun), (fun, life)):
+        if give.avg_rest > 0 and take.avg_rest < 0:
+            amount = min(give.avg_rest, -take.avg_rest)
+            rounded = (amount / step).to_integral_value(rounding=ROUND_DOWN) * step
+            if rounded > 0:
+                return give.name, take.name, rounded
+    return None
