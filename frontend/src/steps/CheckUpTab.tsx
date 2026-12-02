@@ -4,13 +4,14 @@ import type { Api, CheckUpView } from "../api";
 import { midMonthVerdict } from "../verdict";
 import { monthLabel } from "../format";
 import { AmountInput, Banner, ShareImageButton, PageHead, useAsync } from "../ui";
-import { RestTiles } from "./Parts";
+import { AboBanners, RestTiles } from "./Parts";
 
 /** Zwischenstand im laufenden Monat: müssen wir bremsen? Wird gespeichert und auf der Übersicht gezeigt. */
 export function CheckUpTab({ api }: { api: Api }) {
   const [life, setLife] = useState<number | null>(null);
   const [fun, setFun] = useState<number | null>(null);
   const [view, setView] = useState<CheckUpView | null>(null);
+  const [abos, setAbos] = useState<{ id: string; name: string }[]>([]);
   const { busy, error, run } = useAsync();
   const captureRef = useRef<HTMLDivElement>(null);
 
@@ -18,7 +19,9 @@ export function CheckUpTab({ api }: { api: Api }) {
 
   useEffect(() => {
     void run(async () => {
-      const saved = (await api.overview()).check_up;
+      const overview = await api.overview();
+      const saved = overview.check_up;
+      setAbos(overview.abos);
       setView(saved);
       // Zuletzt eingetragene Restbeträge vorbelegen
       if (saved) {
@@ -69,9 +72,10 @@ export function CheckUpTab({ api }: { api: Api }) {
             monthShare={view.month_share_left}
             lines={view.lines.map((l) => ({ name: l.name, rest: l.rest, budget: l.budget, perDay: l.per_day, ok: l.on_track }))}
           />
+          <AboBanners abos={abos} />
           </div>
           <div className="actions">
-            <ShareImageButton target={captureRef} filename={`checkup-${view.date}.png`} version={JSON.stringify(view)} />
+            <ShareImageButton target={captureRef} filename={`checkup-${view.date}.png`} version={JSON.stringify([view, abos])} />
           </div>
         </>
       )}

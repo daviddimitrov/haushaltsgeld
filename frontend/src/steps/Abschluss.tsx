@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
 import { accountLabel, type Api, type CloseView, type State } from "../api";
 import { eur, monthLabel, shiftMonth, signed } from "../format";
 import { AmountInput, Banner, Bar, ShareImageButton, Money, PageHead, SectionHead, useAsync } from "../ui";
-import { Bullets, DeltaList, GoalBars, RestTiles } from "./Parts";
+import { AboBanners, Bullets, DeltaList, GoalBars, RestTiles } from "./Parts";
 import { ContractsEditor } from "./ContractsEditor";
 import { Documents } from "./Documents";
 
@@ -531,21 +531,7 @@ function MonthCheckUp({ view, done }: StepProps) {
       />
       {view.delta && <DeltaList deltas={view.delta.deltas} balances={view.delta.balances} />}
       <GoalBars goals={view.goals} />
-      {view.abos.length > 0 && (
-        <>
-          <SectionHead extra={<span className="mono muted">{eur(view.abos.reduce((sum, a) => sum + a.monthly, 0), true)} / Monat</span>}>
-            Laufende Abos
-          </SectionHead>
-          <div className="deltas">
-            {view.abos.map((a) => (
-              <div key={a.id} className="delta-row">
-                <span>{a.name}</span>
-                <span className="mono muted">{eur(a.monthly)}</span>
-              </div>
-            ))}
-          </div>
-        </>
-      )}
+      <AboBanners abos={view.abos} />
       <Bullets
         items={[
           r.bilanz > 0

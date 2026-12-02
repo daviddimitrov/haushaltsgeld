@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { Api, Overview } from "../api";
 import { eur, monthLabel, signed } from "../format";
 import { Banner, PageHead, SectionHead, useAsync } from "../ui";
-import { Tile } from "./Parts";
+import { AboBanners, Tile } from "./Parts";
 
 export type Target = "abschluss" | "checkup" | "aussenstaende" | "jahr";
 
@@ -95,11 +95,7 @@ export function OverviewTab({ api, onGo }: { api: Api; onGo: (target: Target) =>
               {c.name} endet am {new Date(c.ends).toLocaleDateString("de-DE")}.
             </Banner>
           ))}
-          {view.abos.map((a) => (
-            <Banner key={a.id} icon="bi-play-circle" warn>
-              {a.name} läuft, {eur(a.monthly)} / Monat.
-            </Banner>
-          ))}
+          <AboBanners abos={view.abos} />
         </>
       )}
 

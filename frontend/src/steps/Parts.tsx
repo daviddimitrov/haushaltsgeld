@@ -3,7 +3,7 @@ import type { ReactNode } from "react";
 import { accountLabel, type Goal } from "../api";
 import { shortMonth } from "../charts";
 import { eur, percent, signed } from "../format";
-import { Bar, Dot } from "../ui";
+import { Banner, Bar, Dot } from "../ui";
 
 /** Kompakte Kachel: Überschrift, großer Wert, kleine Zeile darunter. */
 export function Tile(props: { label: string; value: ReactNode; sub?: ReactNode; tone?: "pos" | "neg"; dot?: boolean; children?: ReactNode }) {
@@ -104,5 +104,21 @@ export function Bullets({ items }: { items: (string | false | null | undefined)[
         <li key={t as string}>{t}</li>
       ))}
     </ul>
+  );
+}
+
+
+/** Ein orangener Hinweis je laufendem Abo, nur mit Namen. */
+export function AboBanners({ abos }: { abos: { id: string; name: string }[] }) {
+  return (
+    <>
+      {[...abos]
+        .sort((a, b) => a.name.localeCompare(b.name, "de"))
+        .map((a) => (
+          <Banner key={a.id} icon="bi-play-circle" warn>
+            {a.name}
+          </Banner>
+        ))}
+    </>
   );
 }
