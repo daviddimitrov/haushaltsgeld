@@ -537,7 +537,7 @@ a { color: var(--accent); text-decoration: none; }
 .action-card.year-card > i:first-child { color: #8fc0f7; }
 
 /* Jahresrückblick */
-.wrapped { position: relative; overflow: hidden; border-radius: 16px; background:
+.wrapped { position: relative; overflow: hidden; border-radius: 0; background:
   radial-gradient(120% 60% at 0% 0%, rgba(51, 140, 237, 0.16), transparent 60%),
   radial-gradient(100% 50% at 100% 30%, rgba(226, 77, 139, 0.12), transparent 60%),
   radial-gradient(90% 40% at 50% 100%, rgba(0, 168, 136, 0.10), transparent 70%),
@@ -554,8 +554,8 @@ a { color: var(--accent); text-decoration: none; }
 .wrapped-diff { align-self: flex-start; margin-top: 8px; display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 3px 10px; border-radius: 999px; color: var(--accent); border: 1px solid rgba(74, 222, 128, 0.35); background: rgba(74, 222, 128, 0.08); }
 .wrapped-diff.neg { color: var(--overdue); border-color: rgba(240, 140, 90, 0.4); background: rgba(240, 140, 90, 0.08); }
 .wrapped-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-.wstat { position: relative; padding: 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-soft); border-top: 2px solid var(--c); }
-.wstat > i { color: var(--c); font-size: 16px; }
+.wstat { position: relative; padding: 12px; border-radius: 0; background: rgba(255, 255, 255, 0.03); border: 1px solid var(--border-soft); border-top: 2px solid var(--c); }
+.wstat-icon { color: var(--c); display: block; }
 .wstat-label { font-size: 12px; color: var(--muted); margin-top: 6px; }
 .wstat-value { font-family: var(--mono); font-size: 18px; font-weight: 500; margin-top: 2px; white-space: nowrap; }
 .wstat-sub { font-family: var(--mono); font-size: 11px; color: var(--faint); margin-top: 2px; }
@@ -565,6 +565,6 @@ a { color: var(--accent); text-decoration: none; }
 .ybar:not(.best) .fill.pos { opacity: .55; }
 .wrapped-list { display: flex; flex-direction: column; margin-top: 10px; }
 .whl { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 8px; padding: 9px 0; border-top: 1px solid var(--border-soft); font-size: 13px; }
-.whl > i { color: var(--muted); }
+.whl-icon { color: var(--muted); }
 .whl .mono { font-size: 12px; }
 .wrapped-foot { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 16px; font-size: 11px; color: var(--faint); letter-spacing: .04em; }
