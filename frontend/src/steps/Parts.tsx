@@ -110,8 +110,9 @@ export function Bullets({ items }: { items: (string | false | null | undefined)[
 
 /** Ein orangener Hinweis je laufendem Abo, nur mit Namen. */
 export function AboBanners({ abos }: { abos: { id: string; name: string }[] }) {
+  if (abos.length === 0) return null;
   return (
-    <>
+    <div className="abo-banners">
       {[...abos]
         .sort((a, b) => a.name.localeCompare(b.name, "de"))
         .map((a) => (
@@ -119,6 +120,6 @@ export function AboBanners({ abos }: { abos: { id: string; name: string }[] }) {
             {a.name}
           </Banner>
         ))}
-    </>
+    </div>
   );
 }

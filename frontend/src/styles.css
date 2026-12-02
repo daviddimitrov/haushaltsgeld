@@ -568,3 +568,5 @@ a { color: var(--accent); text-decoration: none; }
 .whl-icon { color: var(--muted); }
 .whl .mono { font-size: 12px; }
 .wrapped-foot { display: flex; align-items: center; justify-content: center; gap: 6px; margin-top: 16px; font-size: 11px; color: var(--faint); letter-spacing: .04em; }
+.abo-banners { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 14px; }
+.abo-banners .banner { margin: 0; gap: 8px; }
